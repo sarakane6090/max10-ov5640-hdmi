@@ -14,7 +14,9 @@ SPDX-License-Identifier header.
   - ov5640-hdmi-480p-v3-color/software/main.c
   - ov5640-hdmi-480p-v3-fbdump/software/main.c
   - ov5640-hdmi-480p/software/main.c
+  - ov5640-hdmi-v2-3824exp/software/main.c
   - ov5640-hdmi-v2/software/main.c
+  - ov5640-hdmi-raw8/software/main.c
   - ov5640-hdmi/software/main.c
 
 Register values for hardware configuration are facts about the device;
