@@ -175,3 +175,59 @@ USB-BlasterII列挙確認後、`RUN_SECS=150 ./run.sh` で段階実行した
   その他はMIT。
 - fb_readerのmem_burstcountポート7bit、PCLKネガティブエッジ
   サンプリング必須など、v2の注意点はそのまま当てはまる。
+
+## 起動失敗（JTAG UART空）の解析 2026-12-29
+
+約1時間の切り分け結果。結論は「原因の完全特定には至らず、
+自動リトライで実用上回避」。
+
+### 再現率（同一SOF/ELF、バナー有無で判定）
+
+| 手順 | 失敗 |
+|---|---|
+| 従来run.sh相当（juart先行、`-g`のみ） | 3/10 |
+| A: `niosv-download -g -r`（debug reset付き） | 2/10 |
+| B: juart-terminalをダウンロード後に起動 | 1/10 |
+| C: SOF書き込み後5秒待ってからダウンロード | 4/10 |
+
+有意差と言えるほどの差はなく、どの手順でも発生する。
+
+### 失敗時の状態（実測）
+
+- モニタは黒画面（Webカメラで確認）。LED PIOはリセット値0x1fのまま。
+- juart-terminal再接続では回復しない。`niosv-download -g -r`
+  （ELF再ロードなしのreset+go）でも回復しない。
+- GDBでhaltして読むと、CPUはtrap handlerの`break_operation`
+  （0x104のebreak）で停止。mcause=2（illegal instruction）。
+  2つの型を観測した:
+  1. mepc=0xe70c（.rwdata内のalt_fd_list付近＝データ領域を実行）、
+     mtval=0xe6d8（alt_dev_null）、mie=0x70080、mip=0x80（timer pending）、
+     sp=0x1ff20、tp=0xd604。alt_sys_init前後まで進んだ形跡。
+  2. mepc=0xffe0ffe0（ゴミ値）、mie=0、tp=0、sp=0x1ffa0。
+     _start直後〜alt_load付近で落ちた形跡。
+- つまり「CPUが起動していない/JTAG UARTだけ死んでいる」のではなく、
+  main()到達前にillegal instructionでtrapしてebreak停止している。
+  LPDDR2キャリブレーションは成功している（status PIO=0x3）。
+- PCをentry（0x3b7c）に設定してcontinueしても回復しなかった（1回）。
+- **ELFを再ダウンロード（SOF再書き込みなし）すると回復した（1回）。**
+
+### 原因判定（推測、未確定）
+
+- 確定: main()前のillegal instruction trap。データ領域へのジャンプや
+  ゴミmepcから、関数ポインタ/戻りアドレス等の破壊が疑われる。
+- 推測: SOF書き込み直後、ELFロード前にCPUが未初期化RAMを実行して
+  周辺/メモリを触ること、またはgdbの`continue&`+detach競合が
+  関与する可能性がある。ただし`-r`付き・juart後起動・待ち時間変更の
+  どれでも消えなかったため、単一要因ではなさそう。
+- 完全特定には、失敗時のメモリダンプと正常時とのdiff、または
+  mtvec/break_operationへの計装が必要。今回は時間上限のため未実施。
+
+### 対策（実施済み）
+
+- `run.sh`に自動リトライを組み込んだ: バナーが12秒以内に出なければ
+  ELFダウンロードを最大3回まで再試行する。SOFは再書き込みしない。
+- 検証: 新run.shで起動し、720p30定常（fps=29.99、PCLK=41.999MHz）
+  への到達を確認。リトライ発動自体の再現確認は未実施
+  （ELF再ダウンロード単体での回復は1回実測済み）。
+- 残課題: 根本原因特定、他プロジェクト（v2等）へのリトライ横展開は
+  未実施。横展開する場合は各run.shへ同じ方式を適用すること。
