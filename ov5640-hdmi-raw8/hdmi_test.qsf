@@ -1,0 +1,332 @@
+# -------------------------------------------------------------------------- #
+#
+# Copyright (C) 2025  Altera Corporation. All rights reserved.
+# Your use of Altera Corporation's design tools, logic functions 
+# and other software and tools, and any partner logic 
+# functions, and any output files from any of the foregoing 
+# (including device programming or simulation files), and any 
+# associated documentation or information are expressly subject 
+# to the terms and conditions of the Altera Program License 
+# Subscription Agreement, the Altera Quartus Prime License Agreement,
+# the Altera IP License Agreement, or other applicable license
+# agreement, including, without limitation, that your use is for
+# the sole purpose of programming logic devices manufactured by
+# Altera and sold by Altera or its authorized distributors.  Please
+# refer to the Altera Software License Subscription Agreements 
+# on the Quartus Prime software download page.
+#
+# -------------------------------------------------------------------------- #
+#
+# Quartus Prime
+# Version 25.1std.0 Build 1129 10/21/2025 SC Lite Edition
+# Date created = 20:01:32  December 29, 2026
+#
+# -------------------------------------------------------------------------- #
+#
+# Notes:
+#
+# 1) The default values for assignments are stored in the file:
+#		hdmi_test_assignment_defaults.qdf
+#    If this file doesn't exist, see file:
+#		assignment_defaults.qdf
+#
+# 2) Intel recommends that you do not modify this file. This
+#    file is updated automatically by the Quartus Prime software
+#    and any changes you make may be lost or overwritten.
+#
+# -------------------------------------------------------------------------- #
+
+
+set_global_assignment -name FAMILY "MAX 10"
+set_global_assignment -name DEVICE 10M50DAF484C6GES
+set_global_assignment -name TOP_LEVEL_ENTITY top
+set_global_assignment -name ORIGINAL_QUARTUS_VERSION 25.1STD.0
+set_global_assignment -name PROJECT_CREATION_TIME_DATE "20:01:32  DECEMBER 29, 2026"
+set_global_assignment -name LAST_QUARTUS_VERSION "25.1std.0 Lite Edition"
+set_global_assignment -name SYSTEMVERILOG_FILE top.sv
+set_global_assignment -name QIP_FILE hdmi_system/synthesis/hdmi_system.qip
+set_global_assignment -name SDC_FILE hdmi_test.sdc
+set_global_assignment -name NUM_PARALLEL_PROCESSORS 2
+set_location_assignment PIN_J10 -to clk_50m
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to clk_50m
+set_location_assignment PIN_E10 -to clk_100m_lpddr2
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to clk_100m_lpddr2
+set_location_assignment PIN_K22 -to clk_125m
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to clk_125m
+set_location_assignment PIN_C3 -to led_n[4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to led_n[4]
+set_location_assignment PIN_C4 -to led_n[3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to led_n[3]
+set_location_assignment PIN_C5 -to led_n[2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to led_n[2]
+set_location_assignment PIN_D5 -to led_n[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to led_n[1]
+set_location_assignment PIN_C7 -to led_n[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to led_n[0]
+set_location_assignment PIN_J12 -to hdmi_data[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[0]
+set_location_assignment PIN_D13 -to hdmi_data[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[1]
+set_location_assignment PIN_E12 -to hdmi_data[2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[2]
+set_location_assignment PIN_E13 -to hdmi_data[3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[3]
+set_location_assignment PIN_D12 -to hdmi_data[4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[4]
+set_location_assignment PIN_B16 -to hdmi_data[5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[5]
+set_location_assignment PIN_A16 -to hdmi_data[6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[6]
+set_location_assignment PIN_C15 -to hdmi_data[7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[7]
+set_location_assignment PIN_B14 -to hdmi_data[8]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[8]
+set_location_assignment PIN_A14 -to hdmi_data[9]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[9]
+set_location_assignment PIN_A13 -to hdmi_data[10]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[10]
+set_location_assignment PIN_B12 -to hdmi_data[11]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[11]
+set_location_assignment PIN_A12 -to hdmi_data[12]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[12]
+set_location_assignment PIN_C12 -to hdmi_data[13]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[13]
+set_location_assignment PIN_A11 -to hdmi_data[14]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[14]
+set_location_assignment PIN_B11 -to hdmi_data[15]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[15]
+set_location_assignment PIN_A10 -to hdmi_data[16]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[16]
+set_location_assignment PIN_C14 -to hdmi_data[17]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[17]
+set_location_assignment PIN_E14 -to hdmi_data[18]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[18]
+set_location_assignment PIN_D14 -to hdmi_data[19]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[19]
+set_location_assignment PIN_C13 -to hdmi_data[20]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[20]
+set_location_assignment PIN_E15 -to hdmi_data[21]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[21]
+set_location_assignment PIN_F15 -to hdmi_data[22]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[22]
+set_location_assignment PIN_D15 -to hdmi_data[23]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_data[23]
+set_location_assignment PIN_D6 -to hdmi_clk
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_clk
+set_location_assignment PIN_J13 -to hdmi_de
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_de
+set_location_assignment PIN_H13 -to hdmi_hsync
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_hsync
+set_location_assignment PIN_H14 -to hdmi_vsync
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_vsync
+set_location_assignment PIN_A18 -to hdmi_intr
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_intr
+set_location_assignment PIN_C16 -to hdmi_scl
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_scl
+set_location_assignment PIN_B17 -to hdmi_sda
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to hdmi_sda
+set_location_assignment PIN_J22 -to lpddr2_ca[0]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_ca[0] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_J21 -to lpddr2_ca[1]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_ca[1] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_F22 -to lpddr2_ca[2]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_ca[2] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_H21 -to lpddr2_ca[3]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_ca[3] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_H22 -to lpddr2_ca[4]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_ca[4] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_D22 -to lpddr2_ca[5]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_ca[5] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_C22 -to lpddr2_ca[6]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_ca[6] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_E22 -to lpddr2_ca[7]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_ca[7] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_A21 -to lpddr2_ca[8]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_ca[8] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_B22 -to lpddr2_ca[9]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_ca[9] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_E21 -to lpddr2_cke
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_cke -tag __hdmi_system_mem_p0
+set_location_assignment PIN_G22 -to lpddr2_cs_n
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_cs_n -tag __hdmi_system_mem_p0
+set_location_assignment PIN_D18 -to lpddr2_ck
+set_instance_assignment -name IO_STANDARD "DIFFERENTIAL 1.2-V HSUL" -to lpddr2_ck -tag __hdmi_system_mem_p0
+set_location_assignment PIN_E18 -to lpddr2_ck_n
+set_instance_assignment -name IO_STANDARD "DIFFERENTIAL 1.2-V HSUL" -to lpddr2_ck_n -tag __hdmi_system_mem_p0
+set_location_assignment PIN_N19 -to lpddr2_dm[0]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dm[0] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_J15 -to lpddr2_dm[1]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dm[1] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_N18 -to lpddr2_dq[0]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[0] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_N20 -to lpddr2_dq[1]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[1] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_M20 -to lpddr2_dq[2]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[2] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_M14 -to lpddr2_dq[3]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[3] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_M18 -to lpddr2_dq[4]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[4] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_M15 -to lpddr2_dq[5]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[5] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_L20 -to lpddr2_dq[6]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[6] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_L18 -to lpddr2_dq[7]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[7] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_K20 -to lpddr2_dq[8]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[8] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_K19 -to lpddr2_dq[9]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[9] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_K18 -to lpddr2_dq[10]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[10] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_H19 -to lpddr2_dq[11]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[11] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_H20 -to lpddr2_dq[12]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[12] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_H18 -to lpddr2_dq[13]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[13] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_J14 -to lpddr2_dq[14]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[14] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_J18 -to lpddr2_dq[15]
+set_instance_assignment -name IO_STANDARD "1.2-V HSUL" -to lpddr2_dq[15] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_L14 -to lpddr2_dqs[0]
+set_instance_assignment -name IO_STANDARD "DIFFERENTIAL 1.2-V HSUL" -to lpddr2_dqs[0] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_L15 -to lpddr2_dqs_n[0]
+set_instance_assignment -name IO_STANDARD "DIFFERENTIAL 1.2-V HSUL" -to lpddr2_dqs_n[0] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_K14 -to lpddr2_dqs[1]
+set_instance_assignment -name IO_STANDARD "DIFFERENTIAL 1.2-V HSUL" -to lpddr2_dqs[1] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_K15 -to lpddr2_dqs_n[1]
+set_instance_assignment -name IO_STANDARD "DIFFERENTIAL 1.2-V HSUL" -to lpddr2_dqs_n[1] -tag __hdmi_system_mem_p0
+set_location_assignment PIN_A6 -to cam_xclk
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_xclk
+set_location_assignment PIN_A4 -to cam_scl
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_scl
+set_location_assignment PIN_B4 -to cam_sda
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_sda
+set_location_assignment PIN_B7 -to cam_pclk
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_pclk
+set_location_assignment PIN_E9 -to cam_vsync
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_vsync
+set_location_assignment PIN_E8 -to cam_href
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_href
+set_location_assignment PIN_C8 -to cam_data[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_data[0]
+set_location_assignment PIN_B3 -to cam_data[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_data[1]
+set_location_assignment PIN_D8 -to cam_data[2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_data[2]
+set_location_assignment PIN_C2 -to cam_data[3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_data[3]
+set_location_assignment PIN_A3 -to cam_data[4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_data[4]
+set_location_assignment PIN_B1 -to cam_data[5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_data[5]
+set_location_assignment PIN_A2 -to cam_data[6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_data[6]
+set_location_assignment PIN_B2 -to cam_data[7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_data[7]
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[2] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[3] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[4] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[5] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[6] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[7] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[8] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[9] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[10] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[11] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[12] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[13] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[14] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dq[15] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dqs[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dqs[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dqs_n[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dqs_n[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_ck -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_ck_n -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_ca[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_ca[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_ca[2] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_ca[3] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_ca[4] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_ca[5] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_ca[6] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_ca[7] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_ca[8] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_ca[9] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_cs_n -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_cke -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dm[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name OUTPUT_TERMINATION "SERIES 34 OHM WITH CALIBRATION" -to lpddr2_dm[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name CKN_CK_PAIR ON -from lpddr2_ck_n -to lpddr2_ck -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[0] -to lpddr2_dq[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[0] -to lpddr2_dq[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[0] -to lpddr2_dq[2] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[0] -to lpddr2_dq[3] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[0] -to lpddr2_dq[4] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[0] -to lpddr2_dq[5] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[0] -to lpddr2_dq[6] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[0] -to lpddr2_dq[7] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[1] -to lpddr2_dq[8] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[1] -to lpddr2_dq[9] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[1] -to lpddr2_dq[10] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[1] -to lpddr2_dq[11] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[1] -to lpddr2_dq[12] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[1] -to lpddr2_dq[13] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[1] -to lpddr2_dq[14] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[1] -to lpddr2_dq[15] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[0] -to lpddr2_dm[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DQ_GROUP 9 -from lpddr2_dqs[1] -to lpddr2_dm[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DM_PIN ON -to lpddr2_dm[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name DM_PIN ON -to lpddr2_dm[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[2] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[3] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[4] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[5] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[6] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[7] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[8] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[9] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[10] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[11] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[12] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[13] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[14] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dq[15] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dm[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dm[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dqs[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dqs[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dqs_n[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_dqs_n[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_ca[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_ca[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_ca[2] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_ca[3] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_ca[4] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_ca[5] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_ca[6] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_ca[7] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_ca[8] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_ca[9] -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_cs_n -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_cke -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_ck -tag __hdmi_system_mem_p0
+set_instance_assignment -name PACKAGE_SKEW_COMPENSATION OFF -to lpddr2_ck_n -tag __hdmi_system_mem_p0
+set_instance_assignment -name GLOBAL_SIGNAL "GLOBAL CLOCK" -to u_system|mem|pll0|upll_memphy|auto_generated|clk[4] -tag __hdmi_system_mem_p0
+set_instance_assignment -name GLOBAL_SIGNAL OFF -to u_system|mem|p0|umemphy|ureset|phy_reset_n -tag __hdmi_system_mem_p0
+set_instance_assignment -name GLOBAL_SIGNAL OFF -to u_system|mem|s0|rst_controller|alt_rst_sync_uq1|reset_out -tag __hdmi_system_mem_p0
+set_instance_assignment -name GLOBAL_SIGNAL OFF -to u_system|mem|s0|sequencer_rw_mgr_inst|rw_mgr_inst|rw_mgr_core_inst|rw_soft_reset_n -tag __hdmi_system_mem_p0
+set_instance_assignment -name GLOBAL_SIGNAL OFF -to u_system|mem|p0|umemphy|uread_datapath|reset_n_fifo_wraddress[0] -tag __hdmi_system_mem_p0
+set_instance_assignment -name GLOBAL_SIGNAL OFF -to u_system|mem|p0|umemphy|uread_datapath|reset_n_fifo_wraddress[1] -tag __hdmi_system_mem_p0
+set_instance_assignment -name ENABLE_BENEFICIAL_SKEW_OPTIMIZATION_FOR_NON_GLOBAL_CLOCKS ON -to u_system|mem -tag __hdmi_system_mem_p0
+set_instance_assignment -name GLOBAL_SIGNAL OFF -to "dut_example_if0:if0|dut_example_if0_p0:p0|dut_example_if0_p0_hdmi_system_mem_p0_m10:umemphy|dut_example_if0_p0_dqdqs_pads_m10:dq_ddio[*].ubidir_dq_dqs|altera_gpio_lite:dq_ddio_io|altgpio_one_bit:gpio_one_bit.i_loop[*].altgpio_bit_i|fr_clock"
+set_global_assignment -name UNIPHY_SEQUENCER_DQS_CONFIG_ENABLE ON
+set_global_assignment -name OPTIMIZE_MULTI_CORNER_TIMING ON
+set_global_assignment -name UNIPHY_TEMP_VER_CODE 522087379
+set_global_assignment -name ECO_REGENERATE_REPORT ON
