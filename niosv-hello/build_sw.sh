@@ -8,7 +8,7 @@ source ~/fpga/env.sh
 # run them through niosv-shell by feeding commands on stdin.
 niosv-shell <<'EOS'
 set -e
-cd ~/fpga/projects/niosv-hello
+cd ~/fpga/projects/max10-ov5640-hdmi/niosv-hello
 rm -rf software/bsp software/app
 mkdir -p software
 niosv-bsp -c --sopcinfo=niosv_system.sopcinfo --type=hal --bsp-dir=software/bsp software/bsp/settings.bsp

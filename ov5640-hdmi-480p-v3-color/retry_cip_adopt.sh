@@ -1,5 +1,5 @@
 #!/bin/bash
-cd ~/fpga/projects/ov5640-hdmi-480p-v3-color
+cd ~/fpga/projects/max10-ov5640-hdmi/ov5640-hdmi-480p-v3-color
 for attempt in 1 2 3 4 5 6; do
   echo "attempt $attempt $(date)" >> retry_cip_adopt.log
   RUN_SECS=170 ./run.sh > run_cip_adopt_attempt.out 2>&1

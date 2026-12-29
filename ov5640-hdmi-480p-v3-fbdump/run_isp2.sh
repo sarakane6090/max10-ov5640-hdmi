@@ -1,5 +1,5 @@
 #!/bin/bash
-cd ~/fpga/projects/ov5640-hdmi-480p-v3-fbdump
+cd ~/fpga/projects/max10-ov5640-hdmi/ov5640-hdmi-480p-v3-fbdump
 source ~/fpga/env.sh
 quartus_pgm -c "USB-BlasterII" -m JTAG -o "p;hdmi_test.sof" > pgm_isp3.log 2>&1
 sleep 1

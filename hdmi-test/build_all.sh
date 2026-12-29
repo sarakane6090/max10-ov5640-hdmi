@@ -1,6 +1,6 @@
 #!/bin/bash
 set -e
-cd ~/fpga/projects/hdmi-test
+cd ~/fpga/projects/max10-ov5640-hdmi/hdmi-test
 ./build_hw.sh
 ./build_sw.sh
 ./run.sh

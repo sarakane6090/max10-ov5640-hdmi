@@ -6,7 +6,7 @@ source ~/fpga/env.sh
 
 niosv-shell <<'EOS'
 set -e
-cd ~/fpga/projects/ov5640-hdmi-480p-v2
+cd ~/fpga/projects/max10-ov5640-hdmi/ov5640-hdmi-480p-v2
 rm -rf software/bsp software/app
 mkdir -p software
 # Keep all code/data/stack/heap in on-chip RAM (BSP default puts data
