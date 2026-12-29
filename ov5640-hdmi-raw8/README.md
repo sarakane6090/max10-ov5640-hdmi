@@ -231,3 +231,30 @@ USB-BlasterII列挙確認後、`RUN_SECS=150 ./run.sh` で段階実行した
   （ELF再ダウンロード単体での回復は1回実測済み）。
 - 残課題: 根本原因特定、他プロジェクト（v2等）へのリトライ横展開は
   未実施。横展開する場合は各run.shへ同じ方式を適用すること。
+
+### 続報: 根本原因はAshling GDBサーバのロード破壊（2026-12-29）
+
+自動化した再現実験とメモリダンプdiffで根本原因を特定した。
+
+- 起動失敗率: Ashling（既定）ELFのみ再ダウンロード3/15、SOF込み1/10。
+  SOF書き込みやCPUの未初期化RAM実行は必須条件ではない。
+- OpenOCD（`niosv-download -o`）: ELFのみ0/15、SOF込み0/30。
+- ロード直後（CPU halted、PC=_start）にon-chip RAMをダンプしELF
+  PT_LOAD期待値と比較: Ashlingはjuart併走2/10、juartなし3/15で破壊、
+  OpenOCDは0/15。juart-terminal併走は要因ではない。
+- 破壊パターン: セクション（.textまたは.rwdataイメージ）内のランダムな
+  位置で4バイトワードが1個欠落し、セクション末尾まで全体が-4バイト
+  ずれる。末尾ワードは重複して埋まる。例: 0x6dc、0x2f68、0x9b58
+  （.text）、0xfed0（.rwdataイメージ）から欠落開始。
+- ダンプ自体の誤りではないことは、OpenOCD経由とAshling経由の
+  独立した読み出しが完全一致することで確認した。
+- ずれたコードを実行するため、main()前にillegal instruction trap
+  （mcause=2）し、データ領域実行やゴミmepcとして観測されていた。
+  関数ポインタ破壊や割り込みは原因ではなかった。
+
+対策: `run.sh`のダウンロードをOpenOCD方式（`niosv-download -g -o`）に
+変更した（起動45回＋ロード検証15回、計60/60クリーン）。
+バナー待ち自動リトライは安全網として残した。
+他プロジェクト（v2等）のrun.shは未変更で、同じ方式への横展開が望ましい。
+Ashling経路でワードが落ちる内部理由（JTAG TCK 24MHz、program buffer
+経由のabstract command等）は未特定だが、OpenOCD経路で回避できる。
