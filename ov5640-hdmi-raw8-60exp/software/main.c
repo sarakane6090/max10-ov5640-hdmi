@@ -396,6 +396,12 @@ static const struct reg_val ov5640_720p_tbl[] = {
  * AWB change, so SCLK/PCLK = 21 MHz at HTS1892/VTS740. */
 static const struct reg_val ov5640_dvp_tbl[] = {
     {0x3017,0x7f},{0x3018,0xfc},   /* DVP pad output enable */
+    {0x302c,0x42},                 /* DVP pad drive capability 2x
+                                     * (bits[7:6]=01; default 1x gave
+                                     * bimodal bad-frame rate, see
+                                     * README bad-rate section;
+                                     * 4x fixed bad rate but hung
+                                     * SCCB at stage transitions) */
     {0x3034,0x1a},{0x3035,0x41},{0x3036,0x69},{0x3037,0x13}, /* mult105: SCLK 21 MHz */
     {0x3108,0x01},                 /* PLL enable, XCLK 24 MHz */
     {0x300e,0x58},                 /* MIPI powerdown, DVP enable (app note) */
@@ -457,7 +463,7 @@ static int ov5640_init(void)
     static const uint16_t rb[] = {0x3034,0x3035,0x3036,0x3037,0x3108,
         0x3824,0x3808,0x3809,0x380a,0x380b,0x380c,0x380d,0x380e,0x380f,
         0x3814,0x3815,0x3820,0x3821,0x4300,0x501f,0x5001,0x460b,0x460c,
-        0x4837,0x300e,0x4740,0x3017,0x3018,0x4600,0x4601,0x4602,0x4603,0x4604,0x4605,0x4606,0x4607,0x4608,0x4609,0x460a,0x3818,0x3819,0x5000,0x503d,0x4741,0x3103,0x3008};
+        0x4837,0x300e,0x4740,0x3017,0x3018,0x302c,0x4600,0x4601,0x4602,0x4603,0x4604,0x4605,0x4606,0x4607,0x4608,0x4609,0x460a,0x3818,0x3819,0x5000,0x503d,0x4741,0x3103,0x3008};
     log_printf("OV5640 readbacks:");
     for (size_t i = 0; i < sizeof(rb)/sizeof(rb[0]); i++) {
         uint8_t v = 0;
@@ -538,6 +544,26 @@ static volatile uint32_t queue_cnt, assign_cnt, drop_ready_cnt;
 static volatile uint32_t late_drop_cnt, missed_capture_cnt;
 static volatile uint32_t warmup_drop_cnt, mgr_error_cnt, repeat_sw_cnt;
 static volatile uint32_t bad_word_drop_cnt, ovf_drop_cnt, good_frame_cnt;
+/* Bad-frame forensics (2026-12-30): which quality-gate condition
+ * fired, and by how much.  Deltas are expected-actual, so a missing
+ * pixel/byte/word is positive.  Buckets: [0]=delta<=0 (but bad for
+ * another reason, or over-long), [1..4]=delta 1..4, [5]=5..8,
+ * [6]=9..16, [7]=17..64, [8]=65..320, [9]=>320. */
+static volatile uint32_t bad_cond_pix, bad_cond_pops, bad_cond_lines;
+static volatile uint32_t bad_hist_pix[10], bad_hist_bytes[10];
+static volatile uint32_t bad_hist_pops[10], bad_hist_lines[10];
+static volatile uint32_t last_bad_pix, last_bad_bytes;
+static volatile uint32_t last_bad_pops, last_bad_lines, last_bad_ovf;
+static int bad_bucket(int32_t d)
+{
+    if (d <= 0) return 0;
+    if (d <= 4) return (int)d;
+    if (d <= 8) return 5;
+    if (d <= 16) return 6;
+    if (d <= 64) return 7;
+    if (d <= 320) return 8;
+    return 9;
+}
 static volatile uint32_t last_cam_frame_cnt;
 static volatile int      warmup_remaining = 2;
 
@@ -664,6 +690,16 @@ static void capture_isr(void *context)
         uint32_t pix  = IORD_32DIRECT(CAM_CTRL_BASE, CAM_PIX_FRAME);
         uint32_t lns  = IORD_32DIRECT(CAM_CTRL_BASE, CAM_LINES_FRAME);
         if (pops != 230400u || ovf != 0 || pix != 921600u || lns != 720u) {
+            uint32_t byt = IORD_32DIRECT(CAM_CTRL_BASE, CAM_BYTES_FRAME);
+            if (pix != 921600u) bad_cond_pix++;
+            if (pops != 230400u) bad_cond_pops++;
+            if (lns != 720u) bad_cond_lines++;
+            bad_hist_pix[bad_bucket(921600 - (int32_t)pix)]++;
+            bad_hist_bytes[bad_bucket(921600 - (int32_t)byt)]++;
+            bad_hist_pops[bad_bucket(230400 - (int32_t)pops)]++;
+            bad_hist_lines[bad_bucket(720 - (int32_t)lns)]++;
+            last_bad_pix = pix; last_bad_bytes = byt;
+            last_bad_pops = pops; last_bad_lines = lns; last_bad_ovf = ovf;
             if (pops != 230400u || pix != 921600u || lns != 720u)
                 bad_word_drop_cnt++;
             if (ovf != 0) ovf_drop_cnt++;
@@ -702,6 +738,52 @@ static uint32_t last_under;
  * (main loop only; capture/display are interrupt-driven) keep the
  * full statistics readable when a terminal is attached, and are
  * simply dropped when none is. */
+static void print_bad_hist(const char *tag)
+{
+    log_printf("%s cond pix=%lu pops=%lu lines=%lu\n", tag,
+           (unsigned long)bad_cond_pix, (unsigned long)bad_cond_pops,
+           (unsigned long)bad_cond_lines);
+    delay_us(200000);
+    log_printf("%s dpix 0=%lu 1=%lu 2=%lu 3=%lu 4=%lu\n", tag,
+           (unsigned long)bad_hist_pix[0], (unsigned long)bad_hist_pix[1],
+           (unsigned long)bad_hist_pix[2], (unsigned long)bad_hist_pix[3],
+           (unsigned long)bad_hist_pix[4]);
+    delay_us(200000);
+    log_printf("%s dpix 5-8=%lu 9-16=%lu 17-64=%lu 65p=%lu\n", tag,
+           (unsigned long)bad_hist_pix[5], (unsigned long)bad_hist_pix[6],
+           (unsigned long)bad_hist_pix[7],
+           (unsigned long)(bad_hist_pix[8] + bad_hist_pix[9]));
+    delay_us(200000);
+    log_printf("%s dbyt 0=%lu 1=%lu 2=%lu 3=%lu 4=%lu\n", tag,
+           (unsigned long)bad_hist_bytes[0], (unsigned long)bad_hist_bytes[1],
+           (unsigned long)bad_hist_bytes[2], (unsigned long)bad_hist_bytes[3],
+           (unsigned long)bad_hist_bytes[4]);
+    delay_us(200000);
+    log_printf("%s dbyt 5-8=%lu 9-16=%lu 17-64=%lu 65p=%lu\n", tag,
+           (unsigned long)bad_hist_bytes[5], (unsigned long)bad_hist_bytes[6],
+           (unsigned long)bad_hist_bytes[7],
+           (unsigned long)(bad_hist_bytes[8] + bad_hist_bytes[9]));
+    delay_us(200000);
+    log_printf("%s dpops 0=%lu 1=%lu 2p=%lu dlines0=%lu 1p=%lu\n", tag,
+           (unsigned long)bad_hist_pops[0], (unsigned long)bad_hist_pops[1],
+           (unsigned long)(bad_hist_pops[2] + bad_hist_pops[3] +
+                           bad_hist_pops[4] + bad_hist_pops[5] +
+                           bad_hist_pops[6] + bad_hist_pops[7] +
+                           bad_hist_pops[8] + bad_hist_pops[9]),
+           (unsigned long)bad_hist_lines[0],
+           (unsigned long)(bad_hist_lines[1] + bad_hist_lines[2] +
+                           bad_hist_lines[3] + bad_hist_lines[4] +
+                           bad_hist_lines[5] + bad_hist_lines[6] +
+                           bad_hist_lines[7] + bad_hist_lines[8] +
+                           bad_hist_lines[9]));
+    delay_us(200000);
+    log_printf("%s lastbad pix=%lu byt=%lu pops=%lu lns=%lu ovf=%lu\n", tag,
+           (unsigned long)last_bad_pix, (unsigned long)last_bad_bytes,
+           (unsigned long)last_bad_pops, (unsigned long)last_bad_lines,
+           (unsigned long)last_bad_ovf);
+    delay_us(200000);
+}
+
 static void print_stats(void)
 {
     uint32_t cam_frames = IORD_32DIRECT(CAM_CTRL_BASE, CAM_FRAME_CNT);
@@ -1193,6 +1275,83 @@ int main(void)
                        (unsigned long)(rd.bad_permille % 10));
         } else {
             log_printf("stageC no frames; skipping stageD\n");
+        }
+        /* ---- Bad-rate isolation + retry (2026-12-30) ----
+         * StageD bad rate is bimodal across boots (0% or
+         * 19-87%); re-applying the timing table redraws it
+         * (exp60_1: 51%->0%, exp60_3: 19%->71%->via30 0%).
+         * Probes are therefore run IN THE BAD STATE first:
+         * E0 no-change re-measure (time decay control),
+         * E3 FPGA sample-edge flip, E4 sensor PCLK polarity
+         * flip, E5 DVP drive strength.  Then a measure-and-
+         * reapply retry loop (the candidate countermeasure):
+         * re-apply raw60 (alternating via raw30) and measure
+         * 3 s until bad_rate <= 2%, at most 6 retries. */
+        {
+            struct stage_result rx;
+            print_bad_hist("badhist stageD");
+            measure_stage("expE0 nochange", 3, &rx);
+            if (rx.bad_permille > 20) {
+                warmup_remaining = 5; last_cam_frame_cnt = 0;
+                IOWR_32DIRECT(CAM_CTRL_BASE, CAM_CTRL, 0x1Bu);
+                delay_us(500000);
+                measure_stage("expE3 posedge", 3, &rx);
+                warmup_remaining = 5; last_cam_frame_cnt = 0;
+                IOWR_32DIRECT(CAM_CTRL_BASE, CAM_CTRL, 0x1Fu);
+                delay_us(500000);
+                measure_stage("expE3b negedge", 3, &rx);
+                cam_write(0x4740, 0x20);
+                warmup_remaining = 5; last_cam_frame_cnt = 0;
+                delay_us(500000);
+                measure_stage("expE4 pclkpol20", 3, &rx);
+                cam_write(0x4740, 0x00);
+                warmup_remaining = 5; last_cam_frame_cnt = 0;
+                delay_us(500000);
+                measure_stage("expE4b pclkpol00", 3, &rx);
+                {
+                    uint8_t drv = 0;
+                    cam_read(0x302c, &drv);
+                    log_printf("expE5 drive reg 0x302c=%02x\n", drv);
+                    delay_us(200000);
+                    cam_write(0x302c, (uint8_t)(0xC0 | (drv & 0x3F)));
+                    warmup_remaining = 5; last_cam_frame_cnt = 0;
+                    delay_us(500000);
+                    measure_stage("expE5 drive4x", 3, &rx);
+                    cam_write(0x302c, drv);
+                    warmup_remaining = 5; last_cam_frame_cnt = 0;
+                    delay_us(500000);
+                    measure_stage("expE5b driveorig", 3, &rx);
+                }
+            }
+            for (int attempt = 1; attempt <= 6 && rx.bad_permille > 20;
+                 attempt++) {
+                if (attempt % 2 == 0)
+                    set_sensor_timing("raw30 via",
+                                      ov5640_raw30_tbl,
+                                      sizeof(ov5640_raw30_tbl) /
+                                      sizeof(ov5640_raw30_tbl[0]));
+                set_sensor_timing("raw60 retry",
+                                  ov5640_raw60_tbl,
+                                  sizeof(ov5640_raw60_tbl) /
+                                  sizeof(ov5640_raw60_tbl[0]));
+                delay_us(1000000);
+                char tag[24];
+                tag[0] = 'r'; tag[1] = 'e'; tag[2] = 't'; tag[3] = 'r';
+                tag[4] = 'y'; tag[5] = (char)('0' + attempt);
+                tag[6] = ' '; tag[7] = 'r'; tag[8] = 'a'; tag[9] = 'w';
+                tag[10] = '6'; tag[11] = '0'; tag[12] = 0;
+                measure_stage(tag, 3, &rx);
+                log_printf("retry%d bad=%lu.%lu%%\n", attempt,
+                       (unsigned long)(rx.bad_permille / 10),
+                       (unsigned long)(rx.bad_permille % 10));
+                delay_us(200000);
+            }
+            print_bad_hist("badhist exp-end");
+            keep60 = (rx.bad_permille <= 200 && rx.good > 0);
+            log_printf("exp verdict keep60=%d last_bad=%lu.%lu%%\n",
+                   keep60, (unsigned long)(rx.bad_permille / 10),
+                   (unsigned long)(rx.bad_permille % 10));
+            delay_us(300000);
         }
         if (!keep60) {
             delay_us(500000);

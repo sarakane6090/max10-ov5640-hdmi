@@ -35,11 +35,21 @@ module top (
     inout  wire  [1:0]  lpddr2_dqs,
     inout  wire  [1:0]  lpddr2_dqs_n
 );
-    // OV5640 PWDN/RST module: static safe drive (no CSR control).
-    // Previously these pins were unused (weak pull-up), which is the
-    // assert side for PWDN; the module pull-down happened to win.
-    assign cam_pwdn = 1'b0;
-    assign cam_rst  = 1'b1;
+    // OV5640 PWDN/RST power-up sequence at configuration
+    // (2026-12-30 bad-rate / sensor-hang investigation): assert
+    // PWDN for 100 ms, release, pulse RST low for 20 ms, then run
+    // (PWDN=0, RST=1).  Previously static PWDN=0/RST=1, so the
+    // sensor state carried over between SOF programs.  The CPU
+    // probe retries for ~2 s, so it finds the sensor after the
+    // sequence.  XCLK PLL starts at ~1.3 ms (reset_n below).
+    logic [23:0] pwdn_cnt = '0;
+    always_ff @(posedge clk_50m) begin
+        if (pwdn_cnt != 24'd7_000_000)
+            pwdn_cnt <= pwdn_cnt + 24'd1;
+    end
+    assign cam_pwdn = (pwdn_cnt < 24'd5_000_000);            // <100 ms
+    assign cam_rst  = !(pwdn_cnt >= 24'd6_000_000 &&
+                        pwdn_cnt <  24'd7_000_000);          // 120-140 ms low
 
     // Power-on reset: hold ~1.3 ms after configuration
     logic [15:0] por_cnt = '0;
