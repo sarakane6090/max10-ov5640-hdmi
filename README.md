@@ -28,6 +28,7 @@ RTL は SystemVerilog、制御は Nios V（ベアメタル）です。
 |---|---|
 | [`ov5640-hdmi-v2-3824exp`](ov5640-hdmi-v2-3824exp/) | RAW8 で必須だった `0x3824=0x02`（PCLK=SCLK）を RGB565 720p15 へ横展開する実験。等価構成は動作するが PCLK・帯域とも利点がなく、v2 へは反映しないと判定した記録。帯域軽減は RAW8 化が正解という結論の裏付け |
 | [`ov5640-hdmi-raw8-60exp`](ov5640-hdmi-raw8-60exp/) | **RAW8 720p60 表示込み合格**（実験版）。当初は表示 underflow 多発で不合格だったが、測定カウンタで主因が Platform Designer のクロッククロッシングアダプタ既定 HANDSHAKE と特定し、FIFO 化で解消（cam wait 54%→6%、fb wait 0%、定常 underflow +0、LE 62%→73%）。色は校正前 WB のまま、720p30 完成版への横展開は未実施 |
+| [`lpddr2-bench`](lpddr2-bench/) | LPDDR2 実効帯域ベンチ。Platform Designer クロッククロッシング既定 HANDSHAKE はマスタ約129-159MB/sで頭打ち、FIFO化＋幅拡大で R+W 最大約690MB/s・R単体約777MB/s（理論800MB/s）を実測。720p60 実験版の FIFO 化判断の根拠 |
 | [`ov5640-colorbar-calib`](ov5640-colorbar-calib/) | センサ内蔵カラーバー（上半分・固定）＋CPU 描画基準バー（下半分）の分割表示。U/V 非対称な SDE 彩度低下が色圧縮と周期 7 斜めストライプの主因と特定した記録 |
 | [`ov5640-hdmi-480p-v3-fbdump`](ov5640-hdmi-480p-v3-fbdump/) | フレームバッファ直ダンプ基盤（表示面固定、JTAG UART 転送、CRC32 付き） |
 | `ov5640-hdmi` / `ov5640-hdmi-480p` / `hdmi-test` | 初期版（ダブルバッファ／単一バッファ）。完成版との比較用に保存 |
