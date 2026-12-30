@@ -7,6 +7,15 @@ create_system {hdmi_system}
 set_project_property DEVICE_FAMILY {MAX 10}
 set_project_property DEVICE {10M50DAF484C6GES}
 
+# Bandwidth experiment (2026-12-30): default clock-crossing adapter is
+# HANDSHAKE, which serializes Avalon transfers between the cam
+# (100 MHz ref), fb (74.17 MHz pixel) and UniPHY AFI (100 MHz)
+# domains and appears to cap each master near ~110-160 MB/s
+# (measured: writer beat accepted every ~5 sys cycles at 720p30,
+# fb request waitrequest ~100% of asserted cycles).
+# Use FIFO clock crossing so bursts pipeline across domains.
+set_interconnect_requirement {$system} {qsys_mm.clockCrossingAdapter} {FIFO}
+
 # ---- Clocks ----
 add_instance clk_sys altera_clock_bridge
 set_instance_parameter_value clk_sys EXPLICIT_CLOCK_RATE {50000000}
@@ -76,18 +85,10 @@ set_instance_parameter_value mem MEM_ROW_ADDR_WIDTH {13}
 set_instance_parameter_value mem MEM_COL_ADDR_WIDTH {10}
 set_instance_parameter_value mem MEM_BANKADDR_WIDTH {3}
 set_instance_parameter_value mem SPEED_GRADE {6}
-# 720p60 experiment: default AVL_MAX_SIZE=4 splits the 64-beat capture
-# and 32-beat display Avalon bursts into 4-beat chunks at the UniPHY
-# slave (avl_burstcount is 3 bits), which caps effective LPDDR2
-# bandwidth near ~205 MB/s (writer busy 87.5% at 720p60, display
-# underflow ~14% of pixels).  Allow 16-beat (64 did not fit: RAM placement) Avalon bursts.
-set_instance_parameter_value mem AVL_MAX_SIZE {16}
-# Controller burst handling: merge sequential bursts and allow a
-# read burst to interrupt a write burst (both default off).  With
-# 16-beat Avalon bursts the display still starved at 720p60.
-set_instance_parameter_value mem ENABLE_BURST_MERGE {true}
-set_instance_parameter_value mem CTL_ENABLE_BURST_INTERRUPT {true}
-
+# Bandwidth measurement baseline (2026-12-30): AVL_MAX_SIZE default (4),
+# burst merge/interrupt default off, cam priority 1 / fb 2 -- the
+# configuration that reached ~205 MB/s effective at 720p60.
+# AVL16 + merge/interrupt + priority swap were all worse (see README).
 # OV5640 SCCB master (same altera_avalon_i2c IP + open-drain as ADV7513)
 add_instance cam_i2c altera_avalon_i2c
 set_instance_parameter_value cam_i2c FIFO_DEPTH {4}
@@ -155,18 +156,14 @@ set_connection_parameter_value cpu.instruction_manager/cpu.dm_agent baseAddress 
 add_connection cpu.dbg_reset_out cpu.ndm_reset_in
 
 # LPDDR2: CPU data port + framebuffer reader master (128 MB window)
-# 720p60 experiment: display reader is hard real-time, capture has a
-# 1024-word FIFO; give fb priority over cam (was cam=1, fb=2, which
-# starved the display at PCLK 67.2 MHz: underflow counter ran at up
-# to the full active-pixel rate and the monitor froze).
 add_connection cpu.data_manager mem.avl
 set_connection_parameter_value cpu.data_manager/mem.avl baseAddress {0x10000000}
 add_connection fb.mem_master mem.avl
 set_connection_parameter_value fb.mem_master/mem.avl baseAddress {0x10000000}
 add_connection cam.mem_master mem.avl
 set_connection_parameter_value cam.mem_master/mem.avl baseAddress {0x10000000}
-set_connection_parameter_value cam.mem_master/mem.avl arbitrationPriority {2}
-set_connection_parameter_value fb.mem_master/mem.avl arbitrationPriority {1}
+set_connection_parameter_value cam.mem_master/mem.avl arbitrationPriority {1}
+set_connection_parameter_value fb.mem_master/mem.avl arbitrationPriority {2}
 set_connection_parameter_value cpu.data_manager/mem.avl arbitrationPriority {3}
 
 # Interrupt

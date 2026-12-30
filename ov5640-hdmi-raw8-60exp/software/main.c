@@ -862,6 +862,12 @@ static void measure_stage(const char *tag, int secs,
     uint32_t c0 = IORD_32DIRECT(CAM_CTRL_BASE, CAM_CONFLICT) +
                   IORD_32DIRECT(FB_CTRL_BASE, FB_CONFLICT);
     uint32_t u0 = IORD_32DIRECT(FB_CTRL_BASE, FB_UNDERFLOW);
+    /* bandwidth counters: cam words 36-43, fb words 18-24 (byte off) */
+    uint32_t bw0[8], bw1[8];
+    for (int i = 0; i < 8; i++) {
+        bw0[i] = IORD_32DIRECT(CAM_CTRL_BASE, 144 + i * 4);
+        bw1[i] = IORD_32DIRECT(FB_CTRL_BASE, 72 + i * 4);
+    }
     for (int i = 0; i < secs; i++)
         delay_us(1000000);
     r->frames = IORD_32DIRECT(CAM_CTRL_BASE, CAM_FRAME_CNT) - f0;
@@ -897,6 +903,32 @@ static void measure_stage(const char *tag, int secs,
            (unsigned long)r->conflict_delta,
            (unsigned long)r->underflow_delta);
     delay_us(400000);
+    {
+        uint32_t d[8], e[8];
+        for (int i = 0; i < 8; i++) {
+            d[i] = IORD_32DIRECT(CAM_CTRL_BASE, 144 + i * 4) - bw0[i];
+            e[i] = IORD_32DIRECT(FB_CTRL_BASE, 72 + i * 4) - bw1[i];
+        }
+        /* cam sys clk 100MHz: beats*8B; wait% of sys cycles */
+        log_printf("%s bw cam: %lu MB/s wait=%lu%% busy=%lu%% bursts=%lu full=%lu short=%lu gap=%lu\n",
+               tag,
+               (unsigned long)((uint64_t)d[0] * 8 / (uint32_t)secs / 1000000u),
+               (unsigned long)(d[5] ? (uint64_t)d[1] * 100 / d[5] : 0),
+               (unsigned long)(d[5] ? (uint64_t)d[6] * 100 / d[5] : 0),
+               (unsigned long)d[2], (unsigned long)d[3],
+               (unsigned long)d[4], (unsigned long)d[7]);
+        delay_us(400000);
+        /* fb pix clk 74.17MHz */
+        log_printf("%s bw fb: %lu MB/s wait=%lu%% req=%lu%% bursts=%lu fifo_max=%lu inflight_max=%lu\n",
+               tag,
+               (unsigned long)((uint64_t)e[0] * 8 / (uint32_t)secs / 1000000u),
+               (unsigned long)(e[4] ? (uint64_t)e[1] * 100 / e[4] : 0),
+               (unsigned long)(e[4] ? (uint64_t)e[3] * 100 / e[4] : 0),
+               (unsigned long)e[2],
+               (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, 92),
+               (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, 96));
+        delay_us(400000);
+    }
     print_cam_stats(tag);
 }
 
@@ -1145,10 +1177,16 @@ int main(void)
                               ov5640_raw60_tbl,
                               sizeof(ov5640_raw60_tbl) /
                               sizeof(ov5640_raw60_tbl[0]));
+            /* Let AEC/FIFO settle after the timing switch: bad
+             * frames concentrate in the first seconds after stage
+             * transitions and then stop (observed 2026-12-30), so
+             * judge the steady state, not the transition. */
+            delay_us(3000000);
             measure_stage("stageD raw60", 10, &rd);
             keep60 = (rd.pix == 921600u && rd.lines == 720u &&
                       rd.good >= 400 && rd.bad_permille <= 200 &&
-                      rd.conflict_delta == 0 && rd.fps_x10 >= 500);
+                      rd.conflict_delta == 0 && rd.fps_x10 >= 500 &&
+                      rd.underflow_delta <= 921600u);
             log_printf("stageD verdict: %s (bad_rate %lu.%lu%%)\n",
                        keep60 ? "PASS (keep 60fps)" : "FAIL (fallback 30fps)",
                        (unsigned long)(rd.bad_permille / 10),

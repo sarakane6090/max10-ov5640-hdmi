@@ -22,6 +22,9 @@
 //  16: RD_STATUS [3:2]=active_idx [5:4]=shadow_idx [6]=active_valid
 //      [7]=shadow_pending (shadow != active)
 //  17: SHADOW_WRITE_CNT
+//  18: BW_RD_BEATS 19: BW_RD_WAIT 20: BW_RD_BURSTS 21: BW_RD_REQ_CYC
+//  22: BW_PIX_CYCLES 23: BW_FIFO_MAX 24: BW_INFLIGHT_MAX 25: BW_FIFO_LEVEL
+//      (bandwidth counters, free-running, wrap at 32 bits)
 module fb_reader (
     input  logic        clk,
     input  logic        reset_n,
@@ -100,6 +103,9 @@ module fb_reader (
     logic [31:0] conflict_cnt, swap_cnt, repeat_cnt;
     logic [31:0] vsync_irq_cnt, draw_irq_cnt, shadow_write_cnt;
     logic [1:0]  draw_idx, draw_done_idx;
+    logic [31:0] bw_rd_beats, bw_rd_wait, bw_rd_bursts, bw_rd_req_cyc;
+    logic [31:0] bw_pix_cycles, bw_fifo_max, bw_inflight_max;
+    logic [9:0]  fifo_level;  // FIFO_DEPTH=512, declared early for ctrl mux
     logic        draw_valid;
 
     function automatic logic [1:0] idx_of(input logic [31:0] base);
@@ -163,6 +169,14 @@ module fb_reader (
                                       active_valid, idx_of(fb_base),
                                       idx_of(active_base), 2'b00};
             5'd17:   ctrl_readdata = shadow_write_cnt;
+            5'd18:   ctrl_readdata = bw_rd_beats;
+            5'd19:   ctrl_readdata = bw_rd_wait;
+            5'd20:   ctrl_readdata = bw_rd_bursts;
+            5'd21:   ctrl_readdata = bw_rd_req_cyc;
+            5'd22:   ctrl_readdata = bw_pix_cycles;
+            5'd23:   ctrl_readdata = bw_fifo_max;
+            5'd24:   ctrl_readdata = bw_inflight_max;
+            5'd25:   ctrl_readdata = {21'd0, fifo_level};
             default: ctrl_readdata = 32'hDEAD_BEEF;
         endcase
     end
@@ -266,7 +280,6 @@ module fb_reader (
     // ---------------- FIFO RAM (64-bit x 512, synchronous read) ----------------
     logic [63:0] fifo_mem [FIFO_DEPTH];
     logic [FIFO_AW-1:0] fifo_wr_ptr, fifo_rd_ptr;
-    logic [FIFO_AW:0]   fifo_level;
     logic [63:0] fifo_rd_data;
     wire fifo_empty = (fifo_level == 0);
     wire fifo_full  = (fifo_level == FIFO_DEPTH);
@@ -391,6 +404,29 @@ module fb_reader (
                 2'b01:   fifo_level <= fifo_level - 1'b1;
                 default: fifo_level <= fifo_level;
             endcase
+        end
+    end
+
+    // Bandwidth counters (pixel clock domain)
+    always_ff @(posedge clk or negedge reset_n) begin
+        if (!reset_n) begin
+            bw_rd_beats <= '0; bw_rd_wait <= '0; bw_rd_bursts <= '0;
+            bw_rd_req_cyc <= '0; bw_pix_cycles <= '0;
+            bw_fifo_max <= '0; bw_inflight_max <= '0;
+        end else begin
+            bw_pix_cycles <= bw_pix_cycles + 32'd1;
+            if (mem_readdatavalid)
+                bw_rd_beats <= bw_rd_beats + 32'd1;
+            if (mem_read && mem_waitrequest)
+                bw_rd_wait <= bw_rd_wait + 32'd1;
+            if (mem_read)
+                bw_rd_req_cyc <= bw_rd_req_cyc + 32'd1;
+            if (req_active && !mem_waitrequest && !frame_start)
+                bw_rd_bursts <= bw_rd_bursts + 32'd1;
+            if ({21'd0, fifo_level} > bw_fifo_max)
+                bw_fifo_max <= {21'd0, fifo_level};
+            if ({24'd0, beats_inflight} > bw_inflight_max)
+                bw_inflight_max <= {24'd0, beats_inflight};
         end
     end
 

@@ -47,6 +47,9 @@
 //      they are 2-flop synchronized into the pclk domain.
 //  32: PCLK_PER_FRAME  33: PIXELS_LAST_FRAME (demosaic output count)
 //  34: BYTES_LAST_FRAME (DVP bytes)  35: LINES_LAST_FRAME
+//  36: BW_WR_BEATS 37: BW_WR_WAIT 38: BW_WR_BURSTS 39: BW_BURST_FULL
+//  40: BW_BURST_SHORT 41: BW_SYS_CYCLES 42: BW_WR_BUSY 43: BW_WR_GAP
+//      (bandwidth counters, free-running, wrap at 32 bits)
 module cam_capture (
     input  logic        clk,
     input  logic        reset_n,
@@ -137,6 +140,10 @@ module cam_capture (
     logic [31:0] pix_frame_s1, pix_frame_sys;
     logic [31:0] bytes_frame_s1, bytes_frame_sys;
     logic [31:0] frame_cyc_cnt;
+    // bandwidth measurement counters (sys domain)
+    logic [31:0] bw_wr_beats, bw_wr_wait, bw_wr_bursts;
+    logic [31:0] bw_burst_full, bw_burst_short;
+    logic [31:0] bw_sys_cycles, bw_wr_busy, bw_wr_gap;
 
     assign ctrl_waitrequest = 1'b0;
     always_comb begin
@@ -184,6 +191,14 @@ module cam_capture (
             6'd33:   ctrl_readdata = pix_frame_sys;
             6'd34:   ctrl_readdata = bytes_frame_sys;
             6'd35:   ctrl_readdata = {16'd0, lines_high_sys};
+            6'd36:   ctrl_readdata = bw_wr_beats;
+            6'd37:   ctrl_readdata = bw_wr_wait;
+            6'd38:   ctrl_readdata = bw_wr_bursts;
+            6'd39:   ctrl_readdata = bw_burst_full;
+            6'd40:   ctrl_readdata = bw_burst_short;
+            6'd41:   ctrl_readdata = bw_sys_cycles;
+            6'd42:   ctrl_readdata = bw_wr_busy;
+            6'd43:   ctrl_readdata = bw_wr_gap;
             default: ctrl_readdata = 32'hCAFE_5640;
         endcase
     end
@@ -763,6 +778,34 @@ module cam_capture (
                           (collect_accept ? 3'd1 : 3'd0)) < 3'd2;
     wire        rd_issue = ctrl_enable && q_room && !fifo_empty_s;
     wire        any_ready = buf_ready[0] || buf_ready[1] || writing;
+
+    // Bandwidth counters: accepted beats, waitrequest stall cycles,
+    // burst starts by length class, writer busy/gap cycles.
+    always_ff @(posedge clk or negedge reset_n) begin
+        if (!reset_n) begin
+            bw_wr_beats <= '0; bw_wr_wait <= '0; bw_wr_bursts <= '0;
+            bw_burst_full <= '0; bw_burst_short <= '0;
+            bw_sys_cycles <= '0; bw_wr_busy <= '0; bw_wr_gap <= '0;
+        end else begin
+            bw_sys_cycles <= bw_sys_cycles + 32'd1;
+            if (mem_write && !mem_waitrequest)
+                bw_wr_beats <= bw_wr_beats + 32'd1;
+            if (mem_write && mem_waitrequest)
+                bw_wr_wait <= bw_wr_wait + 32'd1;
+            if (writing)
+                bw_wr_busy <= bw_wr_busy + 32'd1;
+            if (!writing && (buf_ready[0] || buf_ready[1]))
+                bw_wr_gap <= bw_wr_gap + 32'd1;
+            if (!writing && ctrl_enable && buf_ready[write_sel] &&
+                frame_offset < frame_bytes_limit) begin
+                bw_wr_bursts <= bw_wr_bursts + 32'd1;
+                if (buf_len[write_sel] == 8'd64)
+                    bw_burst_full <= bw_burst_full + 32'd1;
+                else
+                    bw_burst_short <= bw_burst_short + 32'd1;
+            end
+        end
+    end
 
     always_ff @(posedge clk or negedge reset_n) begin
         if (!reset_n) begin
