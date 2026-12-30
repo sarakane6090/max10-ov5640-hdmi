@@ -19,7 +19,7 @@
 #
 # Quartus Prime
 # Version 25.1std.0 Build 1129 10/21/2025 SC Lite Edition
-# Date created = 20:01:32  December 29, 2026
+# Date created = 10:38:58  December 30, 2026
 #
 # -------------------------------------------------------------------------- #
 #
@@ -41,7 +41,7 @@ set_global_assignment -name FAMILY "MAX 10"
 set_global_assignment -name DEVICE 10M50DAF484C6GES
 set_global_assignment -name TOP_LEVEL_ENTITY top
 set_global_assignment -name ORIGINAL_QUARTUS_VERSION 25.1STD.0
-set_global_assignment -name PROJECT_CREATION_TIME_DATE "20:01:32  DECEMBER 29, 2026"
+set_global_assignment -name PROJECT_CREATION_TIME_DATE "10:38:58  DECEMBER 30, 2026"
 set_global_assignment -name LAST_QUARTUS_VERSION "25.1std.0 Lite Edition"
 set_global_assignment -name SYSTEMVERILOG_FILE top.sv
 set_global_assignment -name QIP_FILE hdmi_system/synthesis/hdmi_system.qip
@@ -209,6 +209,10 @@ set_location_assignment PIN_E9 -to cam_vsync
 set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_vsync
 set_location_assignment PIN_E8 -to cam_href
 set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_href
+set_location_assignment PIN_A5 -to cam_pwdn
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_pwdn
+set_location_assignment PIN_B5 -to cam_rst
+set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_rst
 set_location_assignment PIN_C8 -to cam_data[0]
 set_instance_assignment -name IO_STANDARD "3.3-V LVCMOS" -to cam_data[0]
 set_location_assignment PIN_B3 -to cam_data[1]
@@ -328,5 +332,5 @@ set_instance_assignment -name ENABLE_BENEFICIAL_SKEW_OPTIMIZATION_FOR_NON_GLOBAL
 set_instance_assignment -name GLOBAL_SIGNAL OFF -to "dut_example_if0:if0|dut_example_if0_p0:p0|dut_example_if0_p0_hdmi_system_mem_p0_m10:umemphy|dut_example_if0_p0_dqdqs_pads_m10:dq_ddio[*].ubidir_dq_dqs|altera_gpio_lite:dq_ddio_io|altgpio_one_bit:gpio_one_bit.i_loop[*].altgpio_bit_i|fr_clock"
 set_global_assignment -name UNIPHY_SEQUENCER_DQS_CONFIG_ENABLE ON
 set_global_assignment -name OPTIMIZE_MULTI_CORNER_TIMING ON
-set_global_assignment -name UNIPHY_TEMP_VER_CODE 522087379
+set_global_assignment -name UNIPHY_TEMP_VER_CODE 599189146
 set_global_assignment -name ECO_REGENERATE_REPORT ON

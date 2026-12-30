@@ -75,6 +75,8 @@ pin PIN_B4 cam_sda   $LVCMOS33
 pin PIN_B7 cam_pclk  $LVCMOS33
 pin PIN_E9 cam_vsync $LVCMOS33
 pin PIN_E8 cam_href  $LVCMOS33
+pin PIN_A5 cam_pwdn  $LVCMOS33
+pin PIN_B5 cam_rst   $LVCMOS33
 foreach {i p} {0 PIN_C8 1 PIN_B3 2 PIN_D8 3 PIN_C2 4 PIN_A3 5 PIN_B1
                6 PIN_A2 7 PIN_B2} {
     pin $p cam_data[$i] $LVCMOS33

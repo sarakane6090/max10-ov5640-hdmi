@@ -782,11 +782,10 @@ static void print_stats(void)
 /* ---------------- RAW8 staged bring-up ---------------- */
 /* Write the ZYBO-calibrated color configuration into cam_capture.
  * Quasi-static registers: set while capture is disabled. */
-static void set_color_config(void)
+static void set_color_params(int wr,int wg,int wb,const int ccm[9],int sat)
 {
-    static const int ccm[9] = {62,-9,-16, -16,31,15, -14,-31,79};
     IOWR_32DIRECT(CAM_CTRL_BASE, CAM_WB,
-                  116u | (128u << 8) | (124u << 16));
+                  (uint32_t)wr | ((uint32_t)wg << 8) | ((uint32_t)wb << 16));
     for (int r = 0; r < 3; r++)
         IOWR_32DIRECT(CAM_CTRL_BASE, CAM_CCM0 + r * 4,
                       (uint32_t)(ccm[r*3] & 0xFF) |
@@ -794,13 +793,74 @@ static void set_color_config(void)
                       ((uint32_t)(ccm[r*3+2] & 0xFF) << 16));
     /* saturation 144, black 16, bayer phase 1, gamma on */
     IOWR_32DIRECT(CAM_CTRL_BASE, CAM_COLOR_CTRL,
-                  144u | (16u << 8) | (1u << 16) | (1u << 18));
+                  (uint32_t)sat | (16u << 8) | (1u << 16) | (1u << 18));
     log_printf("color cfg readback wb=%08lx ccm=%08lx/%08lx/%08lx ctrl=%08lx\n",
            (unsigned long)IORD_32DIRECT(CAM_CTRL_BASE, CAM_WB),
            (unsigned long)IORD_32DIRECT(CAM_CTRL_BASE, CAM_CCM0),
            (unsigned long)IORD_32DIRECT(CAM_CTRL_BASE, CAM_CCM1),
            (unsigned long)IORD_32DIRECT(CAM_CTRL_BASE, CAM_CCM2),
            (unsigned long)IORD_32DIRECT(CAM_CTRL_BASE, CAM_COLOR_CTRL));
+}
+
+static void set_color_config(void)
+{
+    static const int ccm[9] = {62,-9,-16, -16,31,15, -14,-31,79};
+    set_color_params(123,128,121,ccm,144);
+}
+
+/* Paper color-bar patch averages (centers from webcam geometry,
+ * y=360, 48x160 window) + horizontal neighbor diff in white. */
+static void fb_paper_patches(const char *tag)
+{
+    static const int cx[9] = {160,300,440,580,700,820,960,1100,1200};
+    uint32_t base = IORD_32DIRECT(FB_CTRL_BASE, FB_ACTIVE_BASE);
+    volatile uint16_t *fb = (volatile uint16_t *)base;
+    for (int i = 0; i < 9; i++) {
+        uint32_t sr=0,sg=0,sb=0,n=0;
+        for (int y=280;y<440;y+=2)
+            for (int x=cx[i]-24;x<cx[i]+24;x++) {
+                uint16_t c=fb[y*H_ACTIVE+x];
+                sr+=((c>>11)&0x1F)*255/31; sg+=((c>>5)&0x3F)*255/63;
+                sb+=(c&0x1F)*255/31; n++;
+            }
+        log_printf("%s paper%d [%lu,%lu,%lu]\n",tag,i,
+            (unsigned long)(sr/n),(unsigned long)(sg/n),(unsigned long)(sb/n));
+        delay_us(120000);
+    }
+    uint32_t hd=0,n=0;
+    for (int y=280;y<440;y+=2)
+        for (int x=136;x<184;x++) {
+            int a=(fb[y*H_ACTIVE+x]>>5)&0x3F;
+            int b=(fb[y*H_ACTIVE+x+1]>>5)&0x3F;
+            hd += (a>b?a-b:b-a)*255/63; n++;
+        }
+    log_printf("%s white hdiff_x100=%lu\n",tag,(unsigned long)(hd*100/n));
+    delay_us(120000);
+}
+static void fb_column_profile(void)
+{
+    uint32_t base = IORD_32DIRECT(FB_CTRL_BASE, FB_ACTIVE_BASE);
+    volatile uint16_t *fb = (volatile uint16_t *)base;
+    for (int x=20;x<1280;x+=40) {
+        uint32_t sr=0,sg=0,sb=0,n=0;
+        for (int y=280;y<440;y+=4)
+            for (int xx=x-8;xx<x+8;xx++) {
+                uint16_t c=fb[y*H_ACTIVE+xx];
+                sr+=((c>>11)&0x1F)*255/31; sg+=((c>>5)&0x3F)*255/63;
+                sb+=(c&0x1F)*255/31; n++;
+            }
+        log_printf("col x=%d [%lu,%lu,%lu]\n",x,
+            (unsigned long)(sr/n),(unsigned long)(sg/n),(unsigned long)(sb/n));
+        delay_us(120000);
+    }
+}
+static void sensor_ae(const char *tag)
+{
+    uint8_t a=0,b=0,c=0,g=0;
+    cam_read(0x3500,&a); cam_read(0x3501,&b); cam_read(0x3502,&c);
+    cam_read(0x350b,&g);
+    log_printf("%s AE exp=%02x%02x%02x gain350b=%02x\n",tag,a,b,c,g);
+    delay_us(120000);
 }
 
 /* 8 vertical patch averages of the displayed FB (RGB 0..255).
@@ -1083,6 +1143,26 @@ int main(void)
         } else {
             log_printf("stageA failed; staying at RAW8 720p15, "
                        "not trying 30fps\n");
+        }
+        /* Paper color-bar calibration sweep (2026-12-30).
+         * One variable at a time; restore adopted config after. */
+        {
+            static const int ccm_zybo[9]={62,-9,-16,-16,31,15,-14,-31,79};
+            static const int ccm_id[9]={32,0,0,0,32,0,0,0,32};
+            sensor_ae("calib"); fb_column_profile();
+            set_color_params(116,128,124,ccm_zybo,144);
+            delay_us(1500000); fb_paper_patches("cal0-base");
+            set_color_params(123,128,121,ccm_zybo,144);
+            delay_us(1500000); fb_paper_patches("cal1-wb123-121");
+            set_color_params(124,128,120,ccm_zybo,152);
+            delay_us(1500000); fb_paper_patches("cal2-wb124-sat152");
+            set_color_params(122,128,122,ccm_zybo,144);
+            delay_us(1500000); fb_paper_patches("cal3-wb122-122");
+            set_color_params(123,128,121,ccm_zybo,136);
+            delay_us(1500000); fb_paper_patches("cal4-wb123-sat136");
+            set_color_config();
+            delay_us(1500000); fb_paper_patches("cal5-restore");
+            sensor_ae("calib-end");
         }
         /* Sensor internal color bar: Bayer phase / color order
          * from FB patch statistics at the final rate. */

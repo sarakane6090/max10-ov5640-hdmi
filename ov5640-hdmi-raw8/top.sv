@@ -22,6 +22,8 @@ module top (
     input  logic        cam_vsync,
     input  logic        cam_href,
     input  logic [7:0]  cam_data,
+    output logic        cam_pwdn,       // PIN_A5, active high
+    output logic        cam_rst,        // PIN_B5, active low
     // LPDDR2
     output logic [9:0]  lpddr2_ca,
     output logic        lpddr2_cke,
@@ -33,6 +35,9 @@ module top (
     inout  wire  [1:0]  lpddr2_dqs,
     inout  wire  [1:0]  lpddr2_dqs_n
 );
+    // PWDN/RST module: static drive (power on, reset released)
+    assign cam_pwdn = 1'b0;
+    assign cam_rst  = 1'b1;
     // Power-on reset: hold ~1.3 ms after configuration
     logic [15:0] por_cnt = '0;
     logic        reset_n = 1'b0;
