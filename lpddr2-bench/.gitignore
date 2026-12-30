@@ -1,0 +1,10 @@
+*.qsf
+*.qpf
+bench_system/
+results/*.sof
+bench_params.tcl
+results/chain*.sh
+results/chain*.log
+results/restore*.log
+results/validate.done
+results/qsys_last.log

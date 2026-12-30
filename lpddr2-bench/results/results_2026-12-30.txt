@@ -1,0 +1,101 @@
+# LPDDR2 bench RESULT lines, 2026-12-30, EK-10M50F484
+
+## CROSS=HANDSHAKE WIDTH=64
+mem status=3 init_done=1 cal_success=1 cal_fail=0
+engine A width=64 clk=100000000, engine B width=64 clk=74166667, span=4194304 pending=8 run_ms=2000 theoretical=800 MB/s
+RESULT width=64 burst=4 pattern=W eng=A mbps=152.3 wait_pct=80.9 eff_pct=19.0 beats=34762432 cycles=182502766 bursts=8690608 cksum=00000000
+RESULT width=64 burst=4 pattern=R eng=A mbps=133.3 wait_pct=0.0 eff_pct=16.6 beats=30417337 cycles=182504051 bursts=7604342 cksum=00000000
+RESULT width=64 burst=4 pattern=RW eng=A mbps=151.0 wait_pct=81.1 eff_pct=18.8 beats=34464071 cycles=182502956 bursts=8616018 cksum=00000000
+RESULT width=64 burst=4 pattern=RW eng=B mbps=128.8 wait_pct=0.0 eff_pct=16.1 beats=29403248 cycles=135356359 bursts=7350819 cksum=8bfd747a
+RESULT width=64 burst=4 pattern=RW_TOTAL eng=AB mbps=279.8 wait_pct=0.0 eff_pct=34.9
+RESULT width=64 burst=8 pattern=W eng=A mbps=156.0 wait_pct=80.4 eff_pct=19.5 beats=35610530 cycles=182503964 bursts=4451317 cksum=00000000
+RESULT width=64 burst=8 pattern=R eng=A mbps=133.3 wait_pct=0.0 eff_pct=16.6 beats=30417133 cycles=182502830 bursts=3802149 cksum=00000000
+RESULT width=64 burst=8 pattern=RW eng=A mbps=149.2 wait_pct=81.3 eff_pct=18.6 beats=34047654 cycles=182504176 bursts=4255957 cksum=00000000
+RESULT width=64 burst=8 pattern=RW eng=B mbps=128.8 wait_pct=0.0 eff_pct=16.1 beats=29403442 cycles=135357264 bursts=3675438 cksum=592718e4
+RESULT width=64 burst=8 pattern=RW_TOTAL eng=AB mbps=278.0 wait_pct=0.0 eff_pct=34.7
+RESULT width=64 burst=16 pattern=W eng=A mbps=158.0 wait_pct=80.2 eff_pct=19.7 beats=36049935 cycles=182502795 bursts=2253121 cksum=00000000
+RESULT width=64 burst=16 pattern=R eng=A mbps=133.3 wait_pct=0.0 eff_pct=16.6 beats=30417310 cycles=182503892 bursts=1901089 cksum=00000000
+RESULT width=64 burst=16 pattern=RW eng=A mbps=140.7 wait_pct=82.4 eff_pct=17.5 beats=32106989 cycles=182504017 bursts=2006687 cksum=00000000
+RESULT width=64 burst=16 pattern=RW eng=B mbps=128.8 wait_pct=0.3 eff_pct=16.1 beats=29403416 cycles=135357147 bursts=1837721 cksum=9a4beb22
+RESULT width=64 burst=16 pattern=RW_TOTAL eng=AB mbps=269.5 wait_pct=0.0 eff_pct=33.6
+RESULT width=64 burst=32 pattern=W eng=A mbps=159.0 wait_pct=80.1 eff_pct=19.8 beats=36273842 cycles=182502769 bursts=1133558 cksum=00000000
+RESULT width=64 burst=32 pattern=R eng=A mbps=133.3 wait_pct=99.4 eff_pct=16.6 beats=30417103 cycles=182502650 bursts=950540 cksum=00000000
+RESULT width=64 burst=32 pattern=RW eng=A mbps=128.8 wait_pct=83.8 eff_pct=16.1 beats=29403343 cycles=182502876 bursts=918855 cksum=00000000
+RESULT width=64 burst=32 pattern=RW eng=B mbps=128.8 wait_pct=99.3 eff_pct=16.1 beats=29403233 cycles=135356300 bursts=918857 cksum=688a758b
+RESULT width=64 burst=32 pattern=RW_TOTAL eng=AB mbps=257.6 wait_pct=0.0 eff_pct=32.2
+BENCH DONE
+
+## CROSS=FIFO WIDTH=64
+mem status=3 init_done=1 cal_success=1 cal_fail=0
+engine A width=64 clk=100000000, engine B width=64 clk=74166667, span=4194304 pending=8 run_ms=2000 theoretical=800 MB/s
+RESULT width=64 burst=4 pattern=W eng=A mbps=573.0 wait_pct=28.3 eff_pct=71.6 beats=130738504 cycles=182502795 bursts=32684626 cksum=00000000
+RESULT width=64 burst=4 pattern=R eng=A mbps=566.2 wait_pct=0.0 eff_pct=70.7 beats=129170626 cycles=182502833 bursts=32292664 cksum=00000000
+RESULT width=64 burst=4 pattern=RW eng=A mbps=155.5 wait_pct=80.5 eff_pct=19.4 beats=35495038 cycles=182504076 bursts=8873760 cksum=00000000
+RESULT width=64 burst=4 pattern=RW eng=B mbps=311.1 wait_pct=0.0 eff_pct=38.8 beats=70989896 cycles=135357190 bursts=17747482 cksum=5b135096
+RESULT width=64 burst=4 pattern=RW_TOTAL eng=AB mbps=466.6 wait_pct=0.0 eff_pct=58.3
+RESULT width=64 burst=8 pattern=W eng=A mbps=573.0 wait_pct=28.3 eff_pct=71.6 beats=130738560 cycles=182502850 bursts=16342320 cksum=00000000
+RESULT width=64 burst=8 pattern=R eng=A mbps=581.8 wait_pct=0.0 eff_pct=72.7 beats=132729191 cycles=182502676 bursts=16591156 cksum=00000000
+RESULT width=64 burst=8 pattern=RW eng=A mbps=182.2 wait_pct=77.2 eff_pct=22.7 beats=41567505 cycles=182502914 bursts=5195939 cksum=00000000
+RESULT width=64 burst=8 pattern=RW eng=B mbps=364.4 wait_pct=0.0 eff_pct=45.5 beats=83134814 cycles=135356328 bursts=10391859 cksum=ae276e6b
+RESULT width=64 burst=8 pattern=RW_TOTAL eng=AB mbps=546.6 wait_pct=0.0 eff_pct=68.3
+RESULT width=64 burst=16 pattern=W eng=A mbps=573.0 wait_pct=28.3 eff_pct=71.6 beats=130738426 cycles=182502684 bursts=8171152 cksum=00000000
+RESULT width=64 burst=16 pattern=R eng=A mbps=581.8 wait_pct=0.0 eff_pct=72.7 beats=132729285 cycles=182502806 bursts=8295588 cksum=00000000
+RESULT width=64 burst=16 pattern=RW eng=A mbps=213.7 wait_pct=73.2 eff_pct=26.7 beats=48765577 cycles=182504172 bursts=3047849 cksum=00000000
+RESULT width=64 burst=16 pattern=RW eng=B mbps=427.5 wait_pct=0.0 eff_pct=53.4 beats=97530968 cycles=135357261 bursts=6095693 cksum=cf0c6e1f
+RESULT width=64 burst=16 pattern=RW_TOTAL eng=AB mbps=641.2 wait_pct=0.0 eff_pct=80.1
+RESULT width=64 burst=32 pattern=W eng=A mbps=573.0 wait_pct=28.3 eff_pct=71.6 beats=130739278 cycles=182503859 bursts=4085603 cksum=00000000
+RESULT width=64 burst=32 pattern=R eng=A mbps=581.8 wait_pct=0.0 eff_pct=72.7 beats=132729216 cycles=182502712 bursts=4147796 cksum=00000000
+RESULT width=64 burst=32 pattern=RW eng=A mbps=230.0 wait_pct=71.2 eff_pct=28.7 beats=52472745 cycles=182502915 bursts=1639774 cksum=00000000
+RESULT width=64 burst=32 pattern=RW eng=B mbps=460.0 wait_pct=0.0 eff_pct=57.5 beats=104945315 cycles=135356329 bursts=3279549 cksum=52280df9
+RESULT width=64 burst=32 pattern=RW_TOTAL eng=AB mbps=690.0 wait_pct=0.0 eff_pct=86.2
+BENCH DONE
+
+## CROSS=FIFO WIDTH=32
+mem status=3 init_done=1 cal_success=1 cal_fail=0
+engine A width=32 clk=100000000, engine B width=32 clk=74166667, span=4194304 pending=8 run_ms=2000 theoretical=800 MB/s
+RESULT width=32 burst=4 pattern=W eng=A mbps=289.2 wait_pct=27.6 eff_pct=36.1 beats=131979448 cycles=182502640 bursts=32994862 cksum=00000000
+RESULT width=32 burst=4 pattern=R eng=A mbps=284.8 wait_pct=0.0 eff_pct=35.6 beats=129943791 cycles=182503868 bursts=32485955 cksum=00000005
+RESULT width=32 burst=4 pattern=RW eng=A mbps=161.8 wait_pct=59.5 eff_pct=20.2 beats=73838406 cycles=182504188 bursts=18459602 cksum=00000000
+RESULT width=32 burst=4 pattern=RW eng=B mbps=161.8 wait_pct=0.0 eff_pct=20.2 beats=73834690 cycles=135356356 bursts=18458680 cksum=3a6c826a
+RESULT width=32 burst=4 pattern=RW_TOTAL eng=AB mbps=323.6 wait_pct=0.0 eff_pct=40.4
+RESULT width=32 burst=8 pattern=W eng=A mbps=290.7 wait_pct=27.3 eff_pct=36.3 beats=132636703 cycles=182503991 bursts=16579588 cksum=00000000
+RESULT width=32 burst=8 pattern=R eng=A mbps=290.9 wait_pct=0.0 eff_pct=36.3 beats=132730075 cycles=182503893 bursts=16591267 cksum=00000009
+RESULT width=32 burst=8 pattern=RW eng=A mbps=225.8 wait_pct=43.5 eff_pct=28.2 beats=103045566 cycles=182502920 bursts=12880696 cksum=00000000
+RESULT width=32 burst=8 pattern=RW eng=B mbps=238.3 wait_pct=0.0 eff_pct=29.7 beats=108733996 cycles=135356332 bursts=13591757 cksum=dedc372a
+RESULT width=32 burst=8 pattern=RW_TOTAL eng=AB mbps=464.1 wait_pct=0.0 eff_pct=58.0
+RESULT width=32 burst=16 pattern=W eng=A mbps=290.7 wait_pct=27.3 eff_pct=36.3 beats=132635723 cycles=182502641 bursts=8289733 cksum=00000000
+RESULT width=32 burst=16 pattern=R eng=A mbps=290.9 wait_pct=0.0 eff_pct=36.3 beats=132730184 cycles=182504044 bursts=8295644 cksum=00000000
+RESULT width=32 burst=16 pattern=RW eng=A mbps=217.6 wait_pct=45.5 eff_pct=27.2 beats=99303434 cycles=182503990 bursts=6206465 cksum=00000000
+RESULT width=32 burst=16 pattern=RW eng=B mbps=238.3 wait_pct=0.0 eff_pct=29.7 beats=108741922 cycles=135357126 bursts=6796378 cksum=a6ff3f92
+RESULT width=32 burst=16 pattern=RW_TOTAL eng=AB mbps=455.9 wait_pct=0.0 eff_pct=56.9
+RESULT width=32 burst=32 pattern=W eng=A mbps=290.7 wait_pct=27.3 eff_pct=36.3 beats=132636689 cycles=182503971 bursts=4144897 cksum=00000000
+RESULT width=32 burst=32 pattern=R eng=A mbps=290.9 wait_pct=0.0 eff_pct=36.3 beats=132730130 cycles=182503969 bursts=4147824 cksum=00000000
+RESULT width=32 burst=32 pattern=RW eng=A mbps=213.7 wait_pct=46.5 eff_pct=26.7 beats=97523252 cycles=182504204 bursts=3047602 cksum=00000000
+RESULT width=32 burst=32 pattern=RW eng=B mbps=238.3 wait_pct=0.0 eff_pct=29.7 beats=108742049 cycles=135357285 bursts=3398197 cksum=09d9aeb2
+RESULT width=32 burst=32 pattern=RW_TOTAL eng=AB mbps=452.0 wait_pct=0.0 eff_pct=56.5
+BENCH DONE
+
+## CROSS=FIFO WIDTH=128
+mem status=3 init_done=1 cal_success=1 cal_fail=0
+engine A width=128 clk=100000000, engine B width=128 clk=74166667, span=4194304 pending=8 run_ms=2000 theoretical=800 MB/s
+RESULT width=128 burst=4 pattern=W eng=A mbps=573.0 wait_pct=64.1 eff_pct=71.6 beats=65369239 cycles=182502742 bursts=16342310 cksum=00000000
+RESULT width=128 burst=4 pattern=R eng=A mbps=777.4 wait_pct=0.0 eff_pct=97.1 beats=88673653 cycles=182502807 bursts=22168421 cksum=00000000
+RESULT width=128 burst=4 pattern=RW eng=A mbps=182.2 wait_pct=88.6 eff_pct=22.7 beats=20783740 cycles=182502796 bursts=5195935 cksum=00000000
+RESULT width=128 burst=4 pattern=RW eng=B mbps=364.4 wait_pct=0.0 eff_pct=45.5 beats=41567393 cycles=135356241 bursts=10391856 cksum=eea15c6a
+RESULT width=128 burst=4 pattern=RW_TOTAL eng=AB mbps=546.6 wait_pct=0.0 eff_pct=68.3
+RESULT width=128 burst=8 pattern=W eng=A mbps=573.0 wait_pct=64.1 eff_pct=71.6 beats=65369185 cycles=182502599 bursts=8171149 cksum=00000000
+RESULT width=128 burst=8 pattern=R eng=A mbps=777.4 wait_pct=0.0 eff_pct=97.1 beats=88681493 cycles=182502814 bursts=11085194 cksum=00000000
+RESULT width=128 burst=8 pattern=RW eng=A mbps=213.7 wait_pct=86.6 eff_pct=26.7 beats=24382635 cycles=182502997 bursts=3047830 cksum=00000000
+RESULT width=128 burst=8 pattern=RW eng=B mbps=427.5 wait_pct=0.0 eff_pct=53.4 beats=48765178 cycles=135356389 bursts=6095655 cksum=29b4f2dc
+RESULT width=128 burst=8 pattern=RW_TOTAL eng=AB mbps=641.2 wait_pct=0.0 eff_pct=80.1
+RESULT width=128 burst=16 pattern=W eng=A mbps=573.0 wait_pct=64.1 eff_pct=71.6 beats=65369245 cycles=182502756 bursts=4085578 cksum=00000000
+RESULT width=128 burst=16 pattern=R eng=A mbps=777.4 wait_pct=0.0 eff_pct=97.1 beats=88674178 cycles=182503878 bursts=5542144 cksum=00000000
+RESULT width=128 burst=16 pattern=RW eng=A mbps=230.0 wait_pct=85.6 eff_pct=28.7 beats=26236773 cycles=182504204 bursts=1639799 cksum=00000000
+RESULT width=128 burst=16 pattern=RW eng=B mbps=460.0 wait_pct=0.0 eff_pct=57.5 beats=52473478 cycles=135357285 bursts=3279600 cksum=ae501ef2
+RESULT width=128 burst=16 pattern=RW_TOTAL eng=AB mbps=690.0 wait_pct=0.0 eff_pct=86.2
+RESULT width=128 burst=32 pattern=W eng=A mbps=573.0 wait_pct=64.1 eff_pct=71.6 beats=65369247 cycles=182502770 bursts=2042789 cksum=00000000
+RESULT width=128 burst=32 pattern=R eng=A mbps=777.4 wait_pct=0.0 eff_pct=97.1 beats=88674268 cycles=182504057 bursts=2771078 cksum=00000000
+RESULT width=128 burst=32 pattern=RW eng=A mbps=230.5 wait_pct=85.5 eff_pct=28.8 beats=26292059 cycles=182502804 bursts=821627 cksum=00000000
+RESULT width=128 burst=32 pattern=RW eng=B mbps=461.0 wait_pct=0.0 eff_pct=57.6 beats=52584047 cycles=135356246 bursts=1643259 cksum=abda79fa
+RESULT width=128 burst=32 pattern=RW_TOTAL eng=AB mbps=691.5 wait_pct=0.0 eff_pct=86.4
+BENCH DONE
