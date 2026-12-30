@@ -43,7 +43,7 @@ trap で停止していたのです。ダウンロードを OpenOCD 方式
 60/60 がクリーンでした。詳細は
 [`ov5640-hdmi-raw8`](ov5640-hdmi-raw8/) の README と
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) に記録しています。
-他プロジェクトの `run.sh` への OpenOCD 方式の横展開は未実施です。
+OpenOCD 方式は全プロジェクトの `run.sh` へ横展開済みです（バナー待ち自動リトライ付き、各プロジェクト起動確認済み）。
 
 ## 既知の残課題
 

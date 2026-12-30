@@ -18,7 +18,9 @@ JTAG UART (0x40000) + LED PIO 5bit (0x41000) + timer/dm agent。
 source ~/fpga/env.sh
 quartus_pgm -c "USB-BlasterII" -m JTAG -o "p;niosv_hello.sof"
 juart-terminal --quit-after=20 &   # JTAG UART受信
-echo "niosv-download -g software/app/build/hello.elf" | niosv-shell
+# OpenOCD方式 (-o) を使う。既定のAshling経路はELFロード時にワード欠落を起こし
+# 起動失敗の原因になる（トップREADME参照）。run.sh に自動リトライ込みで集約済み。
+./run.sh
 ```
 
 ソフトウェアは "Hello from Nios V/m on MAX 10!" の後、LEDに
