@@ -52,7 +52,7 @@ CMakeFiles/
 *.out
 *.png
 *.jpg
-!docs/images/*.png
+!experiments/docs/images/*.png
 
 # Backups / generated Vivado project
 *.bak*

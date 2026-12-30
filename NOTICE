@@ -9,16 +9,20 @@ drivers/media/i2c/ov5640.c, and are licensed under GPL-2.0-or-later
 (see LICENSES/GPL-2.0-or-later.txt). Each such file carries an
 SPDX-License-Identifier header.
 
-  - ov5640-colorbar-calib/software/main.c
-  - ov5640-hdmi-480p-v2/software/main.c
-  - ov5640-hdmi-480p-v3-color/software/main.c
-  - ov5640-hdmi-480p-v3-fbdump/software/main.c
-  - ov5640-hdmi-480p/software/main.c
-  - ov5640-hdmi-v2-3824exp/software/main.c
-  - ov5640-hdmi-v2/software/main.c
-  - ov5640-hdmi-raw8/software/main.c
-  - ov5640-hdmi-raw8-60exp/software/main.c
-  - ov5640-hdmi/software/main.c
+  - software/driver/ov5640_tables.h (final version; the only
+    GPL-licensed file of the final version -- the table was
+    isolated into this header so GPL does not extend to the
+    rest of the final-version software)
+  - experiments/ov5640-colorbar-calib/software/main.c
+  - experiments/ov5640-hdmi-480p-v2/software/main.c
+  - experiments/ov5640-hdmi-480p-v3-color/software/main.c
+  - experiments/ov5640-hdmi-480p-v3-fbdump/software/main.c
+  - experiments/ov5640-hdmi-480p/software/main.c
+  - experiments/ov5640-hdmi-v2-3824exp/software/main.c
+  - experiments/ov5640-hdmi-v2/software/main.c
+  - experiments/ov5640-hdmi-raw8/software/main.c
+  - experiments/ov5640-hdmi-raw8-60exp/software/main.c
+  - experiments/ov5640-hdmi/software/main.c
 
 Register values for hardware configuration are facts about the device;
 the selection and ordering of the initialization table follows the

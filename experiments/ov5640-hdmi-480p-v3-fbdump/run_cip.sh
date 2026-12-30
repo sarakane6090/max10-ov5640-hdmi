@@ -1,0 +1,17 @@
+#!/bin/bash
+cd ~/fpga/projects/max10-ov5640-hdmi/experiments/ov5640-hdmi-480p-v3-fbdump
+source ~/fpga/env.sh
+quartus_pgm -c "USB-BlasterII" -m JTAG -o "p;hdmi_test.sof" > pgm_cip.log 2>&1
+sleep 1
+rm -f uart_cip.log
+juart-terminal > uart_cip.log 2>&1 &
+JP=$!
+sleep 2
+echo "niosv-download -g software/app/build/hdmi_test.elf" | niosv-shell > dl_cip.log 2>&1
+for i in $(seq 1 80); do
+  if grep -qa "cip experiment done" uart_cip.log 2>/dev/null; then break; fi
+  sleep 3
+done
+sleep 5
+kill $JP 2>/dev/null || true
+echo DONE
