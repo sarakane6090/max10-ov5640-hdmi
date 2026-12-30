@@ -4,6 +4,15 @@
 package require -exact qsys 16.1
 
 create_system {hdmi_system}
+
+# Clock-crossing adapter FIFO (2026-12-30, ported from
+# ov5640-hdmi-raw8-60exp): the Platform Designer default HANDSHAKE
+# adapter serializes Avalon transfers between the cam (100 MHz
+# ref), fb (74.17 MHz pixel) and UniPHY AFI (100 MHz) domains and
+# caps each master near ~110-160 MB/s (see lpddr2-bench).  FIFO
+# crossing pipelines bursts; at 720p30 this is bandwidth headroom,
+# at the cost of extra LE (60exp: 62% -> 73%).
+set_interconnect_requirement {$system} {qsys_mm.clockCrossingAdapter} {FIFO}
 set_project_property DEVICE_FAMILY {MAX 10}
 set_project_property DEVICE {10M50DAF484C6GES}
 
