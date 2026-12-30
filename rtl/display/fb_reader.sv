@@ -27,6 +27,10 @@
 //      (bandwidth counters, free-running, wrap at 32 bits)
 //  26: OSD_CTRL [0]=enable (default 1)  27: OSD_CAM_X10  28: OSD_EFF_X10
 //      (FPS OSD overlay, display-side; values are fps x10)
+//  29: FETCH_STATE {cancel_pending, req_active, discard[9:0],
+//      beats_inflight[9:0], fifo_level[9:0]}
+//  30: FETCH_DIAG {watchdog_cnt[7:0], stray_cnt[7:0], drop_cnt[15:0]}
+//  31: DISCARD_STAT {max_discard[9:0], discard_frames[21:0]}
 module fb_reader (
     input  logic        clk,
     input  logic        reset_n,
@@ -108,6 +112,28 @@ module fb_reader (
     logic [31:0] bw_rd_beats, bw_rd_wait, bw_rd_bursts, bw_rd_req_cyc;
     logic [31:0] bw_pix_cycles, bw_fifo_max, bw_inflight_max;
     logic [9:0]  fifo_level;  // FIFO_DEPTH=512, declared early for ctrl mux
+    // Fetch-engine state, declared early for the ctrl read mux.
+    // discard_remaining counts beats already requested from a
+    // previous frame that must be thrown away when they arrive;
+    // beats_inflight counts beats requested for the current frame
+    // that will enter the FIFO.  Keeping the two counts separate
+    // (and never letting either underflow) is what prevents the
+    // boot-dependent permanent-magenta trap seen 2026-12-30:
+    // the old 8-bit discard count could wrap to 255 at a frame
+    // boundary, after which every new burst was discarded and
+    // beats_inflight never drained, so the reader issued only a
+    // few bursts per frame forever (fb bandwidth ~0, capture
+    // normal, full-screen magenta until reconfiguration).
+    logic [9:0]  beats_inflight;
+    logic [9:0]  discard_remaining;
+    logic        req_active;       // mem_read asserted, awaiting acceptance
+    logic        cancel_pending;   // frame ended with a request still
+                                   // waitrequested; hold mem_read until
+                                   // accepted (Avalon protocol), then
+                                   // discard its beats
+    logic [31:0] diag_stray_cnt, diag_drop_cnt;
+    logic [31:0] diag_discard_frames, diag_watchdog_cnt;
+    logic [9:0]  diag_max_discard;
     logic        draw_valid;
 
     function automatic logic [1:0] idx_of(input logic [31:0] base);
@@ -182,6 +208,14 @@ module fb_reader (
             5'd26:   ctrl_readdata = {31'd0, osd_enable};
             5'd27:   ctrl_readdata = {20'd0, osd_cam_x10};
             5'd28:   ctrl_readdata = {20'd0, osd_eff_x10};
+            5'd29:   ctrl_readdata = {cancel_pending, req_active,
+                                      discard_remaining, beats_inflight,
+                                      fifo_level};
+            5'd30:   ctrl_readdata = {diag_watchdog_cnt[7:0],
+                                      diag_stray_cnt[7:0],
+                                      diag_drop_cnt[15:0]};
+            5'd31:   ctrl_readdata = {diag_max_discard,
+                                      diag_discard_frames[21:0]};
             default: ctrl_readdata = 32'hDEAD_BEEF;
         endcase
     end
@@ -313,9 +347,7 @@ module fb_reader (
     // LPDDR2 latency (multiple outstanding bursts).
     logic [31:0] fetch_addr;
     logic [31:0] fetch_remaining;  // bytes remaining in frame
-    logic [7:0]  beats_inflight;   // beats requested but not yet received
-    logic [7:0]  discard_remaining;
-    logic        req_active;       // mem_read asserted, awaiting acceptance
+    logic [19:0] no_valid_cnt;     // watchdog: cycles since last beat
 
     wire [31:0] frame_bytes_w;
     logic [31:0] frame_bytes;
@@ -326,11 +358,41 @@ module fb_reader (
             frame_bytes <= stride_bytes * V_ACTIVE;
     end
     assign frame_bytes_w = frame_bytes;
-    wire fifo_wr = mem_readdatavalid && (discard_remaining == 0) && !frame_start;
-    wire [10:0] fifo_occupancy = {1'b0, fifo_level} + {3'b0, beats_inflight};
-    wire can_issue = ctrl_enable && !frame_start && fetch_remaining != 0 &&
-                     fifo_occupancy < (FIFO_DEPTH - BURST_BEATS - 4) &&
-                     beats_inflight <= (BURST_BEATS * 3);
+    wire req_accept = req_active && !mem_waitrequest;
+    wire beat_is_discard = mem_readdatavalid && (discard_remaining != 0);
+    wire beat_is_data = mem_readdatavalid && (discard_remaining == 0) &&
+                        (beats_inflight != 0);
+    wire beat_is_stray = mem_readdatavalid && (discard_remaining == 0) &&
+                         (beats_inflight == 0);
+    // Stray beats (arriving after a watchdog clear, or from a
+    // request the old code dropped at a frame boundary) are
+    // suppressed instead of shifting the picture.
+    wire fifo_wr = beat_is_data && !frame_start && ctrl_enable;
+    wire [10:0] fifo_occupancy = {1'b0, fifo_level} +
+                                 {1'b0, beats_inflight};
+    // Issue gates account for the burst being accepted in the
+    // same cycle (can_issue_next): the old gate let inflight
+    // reach 160 beats and fifo_level reach full (512), dropping
+    // beats.  New bursts are also held while discard beats are
+    // still draining, so a frame fetch always starts clean;
+    // the drain is at most ~160 beats, far inside vertical blank.
+    wire can_issue = ctrl_enable && !frame_start && !cancel_pending &&
+                     discard_remaining == 0 && fetch_remaining != 0 &&
+                     (fifo_occupancy + BURST_BEATS <= FIFO_DEPTH) &&
+                     (beats_inflight + BURST_BEATS <= 128);
+    wire can_issue_next = ctrl_enable && !frame_start && !cancel_pending &&
+                     discard_remaining == 0 && fetch_remaining != 0 &&
+                     (fifo_occupancy + (BURST_BEATS * 2) <= FIFO_DEPTH) &&
+                     (beats_inflight + (BURST_BEATS * 2) <= 128);
+
+    // Watchdog: if beats stop arriving while some are owed
+    // (discard, inflight, or a waitrequested cancel), clear the
+    // accounting after ~6.7 ms so the next frame can fetch again
+    // instead of staying magenta until reconfiguration.  Beats
+    // that arrive afterwards are suppressed as stray.  A cancel
+    // request still waitrequested at that point is dropped as a
+    // last resort (the interconnect is presumed wedged).
+    localparam int NO_VALID_TIMEOUT = 500000;
 
     always_ff @(posedge clk or negedge reset_n) begin
         if (!reset_n) begin
@@ -339,56 +401,135 @@ module fb_reader (
             beats_inflight    <= '0;
             discard_remaining <= '0;
             req_active        <= 1'b0;
+            cancel_pending    <= 1'b0;
+            no_valid_cnt      <= '0;
             mem_read          <= 1'b0;
             mem_address       <= '0;
             mem_burstcount    <= '0;
             mem_byteenable    <= 8'hFF;
+            diag_stray_cnt    <= '0;
+            diag_drop_cnt     <= '0;
+            diag_discard_frames <= '0;
+            diag_watchdog_cnt <= '0;
+            diag_max_discard  <= '0;
         end else if (frame_start) begin
-            // Discard beats still in flight from previous frame
-            discard_remaining <= beats_inflight -
-                                 (mem_readdatavalid ? 8'd1 : 8'd0) +
-                                 ((req_active && !mem_waitrequest) ?
-                                  BURST_BEATS[7:0] : 8'd0);
+            // Every beat still owed after this edge belongs to a
+            // previous frame and must be discarded: previous
+            // discard beats + current-frame inflight beats + a
+            // request accepted on this very edge.  A beat arriving
+            // on this edge is one of them (fifo_wr is gated off),
+            // hence the -1, floored at zero so the count can
+            // never wrap.  A request still waitrequested is NOT
+            // dropped (Avalon masters must hold read/address/
+            // burstcount while waitrequest is asserted; dropping
+            // it can corrupt the clock-crossing FIFO adapter):
+            // it becomes cancel_pending and its beats join the
+            // discard count when it is finally accepted.
+            logic [10:0] discard_sum;
+            discard_sum = {1'b0, discard_remaining} +
+                          {1'b0, beats_inflight} +
+                          (req_accept ? 11'(BURST_BEATS) : 11'd0);
+            if (mem_readdatavalid && discard_sum != 0)
+                discard_sum = discard_sum - 11'd1;
+            discard_remaining <= discard_sum[9:0];
+            if (discard_sum != 0) begin
+                diag_discard_frames <= diag_discard_frames + 32'd1;
+                if (discard_sum[9:0] > diag_max_discard)
+                    diag_max_discard <= discard_sum[9:0];
+            end
+            if (beat_is_stray && discard_sum == 0)
+                diag_stray_cnt <= diag_stray_cnt + 32'd1;
             beats_inflight  <= '0;
             fetch_addr      <= ctrl_hw_base ? hw_fb_base : fb_base;
             fetch_remaining <= ctrl_enable ? frame_bytes_w : 32'd0;
-            req_active      <= 1'b0;
-            mem_read        <= 1'b0;
-        end else begin
-            if (mem_readdatavalid && discard_remaining != 0)
-                discard_remaining <= discard_remaining - 8'd1;
-
-            // Beat accounting
-            case ({req_active && !mem_waitrequest,
-                   mem_readdatavalid && discard_remaining == 0})
-                2'b10: beats_inflight <= beats_inflight + BURST_BEATS[7:0];
-                2'b01: beats_inflight <= beats_inflight - 8'd1;
-                2'b11: beats_inflight <= beats_inflight + BURST_BEATS[7:0] - 8'd1;
-                default: beats_inflight <= beats_inflight;
-            endcase
-
-            // Request issue / acceptance
-            if (req_active) begin
-                if (!mem_waitrequest) begin
-                    fetch_addr      <= fetch_addr + (BURST_BEATS * 8);
-                    fetch_remaining <= fetch_remaining - (BURST_BEATS * 8);
-                    if (can_issue && fetch_remaining > (BURST_BEATS * 8)) begin
-                        mem_address    <= fetch_addr + (BURST_BEATS * 8);
-                        mem_burstcount <= BURST_BEATS[6:0];
-                        mem_read       <= 1'b1;
-                        req_active     <= 1'b1;
-                    end else begin
-                        mem_read   <= 1'b0;
-                        req_active <= 1'b0;
-                    end
-                end
-            end else if (can_issue) begin
-                mem_address    <= fetch_addr;
-                mem_burstcount <= BURST_BEATS[6:0];
-                mem_read       <= 1'b1;
+            no_valid_cnt    <= '0;
+            if (req_active && mem_waitrequest) begin
+                cancel_pending <= 1'b1;
                 req_active     <= 1'b1;
+                mem_read       <= 1'b1;
             end else begin
-                mem_read <= 1'b0;
+                cancel_pending <= 1'b0;
+                req_active     <= 1'b0;
+                mem_read       <= 1'b0;
+            end
+        end else begin
+            logic [9:0] discard_next;
+            discard_next = discard_remaining;
+            if (beat_is_discard)
+                discard_next = discard_next - 10'd1;
+            if (cancel_pending && req_accept)
+                discard_next = discard_next + 10'(BURST_BEATS);
+
+            if (beat_is_stray)
+                diag_stray_cnt <= diag_stray_cnt + 32'd1;
+            if (fifo_wr && fifo_full)
+                diag_drop_cnt <= diag_drop_cnt + 32'd1;
+
+            if (mem_readdatavalid)
+                no_valid_cnt <= '0;
+            else if (discard_remaining != 0 || beats_inflight != 0 ||
+                     cancel_pending)
+                no_valid_cnt <= no_valid_cnt + 20'd1;
+            else
+                no_valid_cnt <= '0;
+
+            if (no_valid_cnt >= 20'(NO_VALID_TIMEOUT) &&
+                (discard_remaining != 0 || beats_inflight != 0 ||
+                 cancel_pending)) begin
+                discard_remaining <= '0;
+                beats_inflight    <= '0;
+                cancel_pending    <= 1'b0;
+                req_active        <= 1'b0;
+                mem_read          <= 1'b0;
+                no_valid_cnt      <= '0;
+                diag_watchdog_cnt <= diag_watchdog_cnt + 32'd1;
+            end else begin
+                discard_remaining <= discard_next;
+
+                // Beat accounting: only data beats drain inflight;
+                // discard beats drain discard_remaining above.
+                case ({req_accept && !cancel_pending, beat_is_data})
+                    2'b10: beats_inflight <= beats_inflight +
+                                             10'(BURST_BEATS);
+                    2'b01: beats_inflight <= beats_inflight - 10'd1;
+                    2'b11: beats_inflight <= beats_inflight +
+                                             10'(BURST_BEATS) - 10'd1;
+                    default: beats_inflight <= beats_inflight;
+                endcase
+
+                // Request issue / acceptance
+                if (cancel_pending) begin
+                    if (req_accept) begin
+                        cancel_pending <= 1'b0;
+                        req_active     <= 1'b0;
+                        mem_read       <= 1'b0;
+                    end
+                    // else hold mem_read/address/burstcount
+                end else if (req_active) begin
+                    if (!mem_waitrequest) begin
+                        fetch_addr      <= fetch_addr + (BURST_BEATS * 8);
+                        fetch_remaining <= fetch_remaining -
+                                           (BURST_BEATS * 8);
+                        if (can_issue_next &&
+                            fetch_remaining > (BURST_BEATS * 8)) begin
+                            mem_address    <= fetch_addr +
+                                              (BURST_BEATS * 8);
+                            mem_burstcount <= BURST_BEATS[6:0];
+                            mem_read       <= 1'b1;
+                            req_active     <= 1'b1;
+                        end else begin
+                            mem_read   <= 1'b0;
+                            req_active <= 1'b0;
+                        end
+                    end
+                end else if (can_issue) begin
+                    mem_address    <= fetch_addr;
+                    mem_burstcount <= BURST_BEATS[6:0];
+                    mem_read       <= 1'b1;
+                    req_active     <= 1'b1;
+                end else begin
+                    mem_read <= 1'b0;
+                end
             end
         end
     end
@@ -436,8 +577,8 @@ module fb_reader (
                 bw_rd_bursts <= bw_rd_bursts + 32'd1;
             if ({21'd0, fifo_level} > bw_fifo_max)
                 bw_fifo_max <= {21'd0, fifo_level};
-            if ({24'd0, beats_inflight} > bw_inflight_max)
-                bw_inflight_max <= {24'd0, beats_inflight};
+            if ({22'd0, beats_inflight} > bw_inflight_max)
+                bw_inflight_max <= {22'd0, beats_inflight};
         end
     end
 

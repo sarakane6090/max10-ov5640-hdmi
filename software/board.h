@@ -86,6 +86,9 @@ static inline int base_idx(uint32_t base)
 #define FB_OSD_CTRL     104  /* reg26 [0]=enable */
 #define FB_OSD_CAM_X10  108  /* reg27 sensor fps x10 */
 #define FB_OSD_EFF_X10  112  /* reg28 effective fps x10 */
+#define FB_FETCH_STATE  116  /* reg29 cancel/req/discard/inflight/fifo */
+#define FB_FETCH_DIAG   120  /* reg30 watchdog/stray/drop counters */
+#define FB_DISCARD_STAT 124  /* reg31 max discard / discard frames */
 
 #define IRQ_FB_VSYNC    3   /* create_qsys.tcl */
 #define IRQ_CAM_CAPTURE 4

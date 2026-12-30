@@ -158,6 +158,29 @@ static void print_stats(void)
            (unsigned long)bad_word_drop_cnt,
            (unsigned long)ovf_drop_cnt);
     delay_us(120000);
+    log_printf("fb bw beats=%lu wait=%lu bursts=%lu\n",
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, 72),
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, 76),
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, 80));
+    delay_us(120000);
+    log_printf("fb req=%lu fifo=%lu fmax=%lu imax=%lu\n",
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, 84),
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, 100),
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, 92),
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, 96));
+    delay_us(120000);
+    log_printf("fb ctrl=%lu stride=%lu rd_st=0x%lx\n",
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, FB_CTRL),
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, FB_STRIDE),
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, FB_RD_STATUS));
+    delay_us(120000);
+    log_printf("fb fetch_st=0x%08lx diag=0x%08lx\n",
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, FB_FETCH_STATE),
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, FB_FETCH_DIAG));
+    delay_us(120000);
+    log_printf("fb discard_stat=0x%08lx\n",
+           (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, FB_DISCARD_STAT));
+    delay_us(120000);
     log_printf("hw shadow_apply=%lu shadow_late=%lu\n",
            (unsigned long)IORD_32DIRECT(CAM_CTRL_BASE, CAM_SHADOW_APPLY),
            (unsigned long)IORD_32DIRECT(CAM_CTRL_BASE, CAM_SHADOW_LATE));
@@ -264,11 +287,10 @@ static void measure_stage(const char *tag, int secs,
            (unsigned long)r->pix, (unsigned long)r->lines,
            (unsigned long)r->bytes);
     delay_us(400000);
-    log_printf("%s: pclk/frame=%lu fifo_max=%lu conflict+=%lu underflow+=%lu\n",
-           tag, (unsigned long)r->pclk_frame,
-           (unsigned long)r->fifo_max,
+    log_printf("%s uf+=%lu conflict+=%lu fifo_max=%lu\n",
+           tag, (unsigned long)r->underflow_delta,
            (unsigned long)r->conflict_delta,
-           (unsigned long)r->underflow_delta);
+           (unsigned long)r->fifo_max);
     delay_us(400000);
     {
         uint32_t d[8], e[8];
