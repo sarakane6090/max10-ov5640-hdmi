@@ -22,16 +22,18 @@ OV5640カメラ（RAW8）→ MAX 10 FPGAでデモザイク・色処理 → LPDDR
 ```
 rtl/top.sv                  統合のみ（PWDN/RSTシーケンス含む）
 rtl/capture/cam_capture.sv  DVP受信・ラインバッファ・3x3ウィンドウ・
-                            4画素パック（非同期FIFO・Avalon-MMライタ含む）
+                            4画素パック
 rtl/capture/demosaic.sv     双線形デモザイク（1段）
 rtl/capture/wb_gamma.sv     黒レベル/WB/ガンマ（1段）
 rtl/capture/ccm.sv          CCM 3x3（積→和/クランプ、2段）
 rtl/capture/saturation_rgb565.sv  彩度・RGB565化（差分1段＋組み合わせ）
-rtl/display/fb_reader.sv    Avalon-MMリーダ・FIFO・720pタイミング
+rtl/display/fb_reader.sv    720pタイミング・画素アンパック・表示出力
 rtl/display/fps_osd.sv      FPS OSD（表示側重ね、フォントROM含む）
 rtl/control/cam_csr.sv      cam_capture CSR（レジスタ0〜43）
 rtl/control/fb_csr.sv       fb_reader CSR（レジスタ0〜31）
-rtl/memory/                 DMA分離は残課題（案内README）
+rtl/memory/cam_async_fifo.sv   非同期FIFO（グレイコードポインタ、overflow会計）
+rtl/memory/cam_burst_writer.sv Avalon-MMピンポンバーストライタ＋書込み管理
+rtl/memory/fb_fetch_engine.sv  Avalon-MMバーストリーダ＋FIFO RAM・破棄会計
 software/main.c             初期化とメインループ・統計表示
 software/board.h            ベースアドレス・CSR定義
 software/driver/ov5640.c    OV5640 SCCB制御・色設定・タイミング切替
@@ -44,7 +46,7 @@ experiments/                これまでの実験プロジェクト一式
                             （旧トップREADMEは experiments/README.md）
 ```
 
-2026-12-31に機能別モジュール分解を実施しました。純粋なデータパス（デモザイク、黒レベル/WB、ガンマ、CCM、彩度、RGB565化）とFPS OSDを切り出し（パイプライン段数・レイテンシ不変）、CSRは `rtl/control/` に集約しました（レジスタマップ不変、ソフトウェア変更なし）。状態を持つ管理レジスタ（書き込みシャドウ、IRQ、フレーム境界ラッチ等）はエンジン側に残し、CSRのデコード済み書き込みストローブで駆動します。DMA（非同期FIFO/Avalon-MMライタ/リーダ）はタイミング・CDCが絡むため未分離で、`rtl/memory/README.md` に方針を残しています。各段階で合成・実機確認（stageD good550/bad0、underflow定常増分0）を行いました。
+2026-12-31に機能別モジュール分解を実施しました。純粋なデータパス（デモザイク、黒レベル/WB、ガンマ、CCM、彩度、RGB565化）とFPS OSDを切り出し（パイプライン段数・レイテンシ不変）、CSRは `rtl/control/` に集約しました（レジスタマップ不変、ソフトウェア変更なし）。状態を持つ管理レジスタ（書き込みシャドウ、IRQ、フレーム境界ラッチ等）はエンジン側に残し、CSRのデコード済み書き込みストローブで駆動します。続けてDMAも分離しました（非同期FIFO／バーストライタ／フェッチエンジンを `rtl/memory/` へ。境界は従来のセクション境界そのままで、CDC構造・破棄ビート会計・レジスタマップは不変）。各段階でシミュレーション・合成・実機確認（stageD good550/bad0、underflow定常増分0）を行いました。
 
 ## ビルド・実行
 
@@ -78,7 +80,7 @@ LPDDR2キャリブレーションやクロッククロッシングアダプタ�
 停止ではないことを切り分けた。ELF再ロードでは復帰せず、
 SOF再書込（リセット）でのみ復帰することも確認した。
 
-対策（`rtl/display/fb_reader.sv`）:
+対策（現 `rtl/memory/fb_fetch_engine.sv`）:
 
 - 破棄残り＋inflight＋境界で受理されたリクエストを合計し、
   境界到着ビート分を引く会計に変更（0で飽和、カウンタ10bit化）。
@@ -107,7 +109,6 @@ fb帯域147MB/s表示値を維持した。なお起動直後のunderflow累計
 - 480p60化（センサDVP相互作用でワード欠落、未解決）
 - ELF再ロード時のバッファ管理状態不整合（表示トラップとは別。
   通常運用はSOF+ELFのフル起動）
-- DMA（非同期FIFO/Avalon-MMライタ/リーダ）のモジュール分離
 
 ## ライセンス
 

@@ -9,14 +9,16 @@
 //   Short lines are NOT padded: a short/long line makes the frame
 //   word/pixel count inexact and the SW quality gate drops it.
 //   Frame-end marker entry (flag bit) is pushed after the last line.
-// - sys clk domain: pop FIFO, collect up to 16 words, Avalon-MM burst
-//   write to LPDDR2. On frame marker, publish completed_base and swap
-//   the write buffer (fb_reader latches completed_base at its frame
-//   start, so display never reads the buffer being written).
+// - sys clk domain: cam_async_fifo.sv (async FIFO) +
+//   cam_burst_writer.sv (ping-pong collect, Avalon-MM burst write to
+//   LPDDR2, v2 write-shadow management). On frame marker, publish
+//   completed_base and swap the write buffer (fb_reader latches
+//   completed_base at its frame start, so display never reads the
+//   buffer being written).
 // Control registers live in rtl/control/cam_csr.sv (map decode,
-// config registers, read mux); this module keeps the stateful
-// management registers next to the writer engine, driven by the
-// CSR's decoded write strobes.  Map (word addressed, v2):
+// config registers, read mux); the stateful management registers
+// live in cam_burst_writer.sv next to the writer engine, driven by
+// the CSR's decoded write strobes.  Map (word addressed, v2):
 //   0: CTRL   [0]=enable [1]=vsync_blank_high [2]=sample_on_negedge
 //             [3]=href_gap_sync [4]=triple_mode (SW-managed write shadow)
 //   1: BUF0_BASE  2: BUF1_BASE  16: BUF2_BASE
@@ -105,14 +107,6 @@ module cam_capture (
     logic        cam_irq_pending, cam_irq_enable;
     logic [31:0] cam_conflict_cnt, capture_irq_cnt;
     logic [31:0] shadow_apply_cnt, shadow_late_cnt, reuse_fallback_cnt;
-    function automatic logic [1:0] idx_of(input logic [31:0] base);
-        return base[22:21];
-    endfunction
-    function automatic logic [2:0] onehot_of(input logic [1:0] idx);
-        return (idx == 2'd0) ? 3'b001 :
-               (idx == 2'd1) ? 3'b010 :
-               (idx == 2'd2) ? 3'b100 : 3'b000;
-    endfunction
     // Displayed surface report: 2-flop synchronizer (one-hot).
     logic [2:0] rd_oh_s1, rd_oh_s2;
     logic       rd_valid_s1, rd_valid_s2;
@@ -140,12 +134,10 @@ module cam_capture (
     logic [FIFO_AW:0] fifo_level_sys, fifo_max_level;
     logic        overflow_sys;
     logic        cur_buf_sel;
-    logic [31:0] frame_offset;
     logic [31:0] frame_bytes_written;
-    logic [31:0] push_cnt_s1, push_cnt_sys, pop_cnt, pop_cnt_last;
+    logic [31:0] push_cnt_s1, push_cnt_sys, pop_cnt_last;
     logic [31:0] pix_frame_s1, pix_frame_sys;
     logic [31:0] bytes_frame_s1, bytes_frame_sys;
-    logic [31:0] frame_cyc_cnt;
     // bandwidth measurement counters (sys domain)
     logic [31:0] stall_last;
     logic [31:0] bw_wr_beats, bw_wr_wait, bw_wr_bursts;
@@ -243,91 +235,32 @@ module cam_capture (
     wire gamma_p = cctrl_p[18];
 
     wire frame_end_pulse;  // defined in PCLK section below
-    // ---------------- Async FIFO 65-bit x 512 ----------------
-    logic [64:0] fifo_mem [FIFO_DEPTH];
-    logic [FIFO_AW:0] wr_bin, wr_gray, rd_bin, rd_gray;
-    logic [FIFO_AW:0] wr_gray_sync1, wr_gray_sync2;   // to sys
-    logic [FIFO_AW:0] rd_gray_sync1, rd_gray_sync2;   // to pclk
-
-    function automatic logic [FIFO_AW:0] bin2gray(input logic [FIFO_AW:0] b);
-        return b ^ (b >> 1);
-    endfunction
-    function automatic logic [FIFO_AW:0] gray2bin(input logic [FIFO_AW:0] g);
-        logic [FIFO_AW:0] b;
-        b[FIFO_AW] = g[FIFO_AW];
-        for (int i = FIFO_AW - 1; i >= 0; i--)
-            b[i] = b[i+1] ^ g[i];
-        return b;
-    endfunction
-
-    wire fifo_full_p = (bin2gray(wr_bin + 1'b1) ==
-                        {~rd_gray_sync2[FIFO_AW:FIFO_AW-1],
-                         rd_gray_sync2[FIFO_AW-2:0]});
-    wire fifo_empty_s = (rd_gray == wr_gray_sync2);
-
-    // pclk-domain push interface
+    // ---------------- Async FIFO (cam_async_fifo.sv) ----------------
     logic        fifo_push;
     logic [64:0] fifo_push_data;
     logic        overflow_p;
-    logic [15:0] overflow_cnt_p;
     logic [15:0] overflow_cnt_last_p;
-
-    always_ff @(posedge cam_pclk or negedge reset_n) begin
-        if (!reset_n) begin
-            wr_bin <= '0;
-            wr_gray <= '0;
-            rd_gray_sync1 <= '0;
-            rd_gray_sync2 <= '0;
-            overflow_p <= 1'b0;
-            overflow_cnt_p <= '0;
-            overflow_cnt_last_p <= '0;
-        end else begin
-            rd_gray_sync1 <= rd_gray;
-            rd_gray_sync2 <= rd_gray_sync1;
-            if (frame_end_pulse) begin
-                overflow_cnt_last_p <= overflow_cnt_p;
-                overflow_cnt_p <= '0;
-            end
-            if (fifo_push) begin
-                if (!fifo_full_p) begin
-                    fifo_mem[wr_bin[FIFO_AW-1:0]] <= fifo_push_data;
-                    wr_bin  <= wr_bin + 1'b1;
-                    wr_gray <= bin2gray(wr_bin + 1'b1);
-                end else begin
-                    overflow_p <= 1'b1;
-                    if (!frame_end_pulse)
-                        overflow_cnt_p <= overflow_cnt_p + 16'd1;
-                end
-            end
-        end
-    end
-
-    // sys-domain pop interface (synchronous read, data next cycle)
     logic        fifo_rd_en;
     logic [64:0] fifo_rd_data;
     logic        fifo_rd_valid;
-    always_ff @(posedge clk or negedge reset_n) begin
-        if (!reset_n) begin
-            rd_bin <= '0;
-            rd_gray <= '0;
-            wr_gray_sync1 <= '0;
-            wr_gray_sync2 <= '0;
-            fifo_rd_valid <= 1'b0;
-            fifo_rd_data <= '0;
-        end else begin
-            wr_gray_sync1 <= wr_gray;
-            wr_gray_sync2 <= wr_gray_sync1;
-            fifo_rd_valid <= fifo_rd_en && !fifo_empty_s;
-            if (fifo_rd_en && !fifo_empty_s) begin
-                fifo_rd_data <= fifo_mem[rd_bin[FIFO_AW-1:0]];
-                rd_bin  <= rd_bin + 1'b1;
-                rd_gray <= bin2gray(rd_bin + 1'b1);
-            end
-        end
-    end
-    wire [FIFO_AW:0] fifo_level_raw = gray2bin(wr_gray_sync2) - rd_bin;
-    assign fifo_level_sys = (fifo_level_raw > FIFO_DEPTH[FIFO_AW:0])
-                            ? {(FIFO_AW+1){1'b0}} : fifo_level_raw;
+    logic        fifo_empty_s;
+    cam_async_fifo #(
+        .FIFO_DEPTH(FIFO_DEPTH), .FIFO_AW(FIFO_AW)
+    ) u_cam_async_fifo (
+        .reset_n(reset_n),
+        .cam_pclk(cam_pclk),
+        .fifo_push(fifo_push),
+        .fifo_push_data(fifo_push_data),
+        .frame_end_pulse(frame_end_pulse),
+        .overflow_p(overflow_p),
+        .overflow_cnt_last_p(overflow_cnt_last_p),
+        .clk(clk),
+        .fifo_rd_en(fifo_rd_en),
+        .fifo_rd_data(fifo_rd_data),
+        .fifo_rd_valid(fifo_rd_valid),
+        .fifo_empty_s(fifo_empty_s),
+        .fifo_level_sys(fifo_level_sys)
+    );
 
     // ---------------- PCLK domain: DVP assembly + stats ----------------
     logic        vsync_n, href_n;
@@ -659,358 +592,57 @@ module cam_capture (
         end
     end
 
-    // ---------------- Sys domain: ping-pong burst writer ----------------
-    // Collect FIFO words into one 64-word buffer while bursting the
-    // other to LPDDR2, so collect time does not idle the Avalon bus.
-    // Stream is data words (320/line, 230400/frame) + frame-end marker.
-    logic [63:0] collect_buf [2][64];
-    logic [7:0]  buf_len [2];
-    logic        buf_ready [2];
-    logic        buf_frame_end [2];
-    logic        collect_sel, write_sel;
-    logic [7:0]  collect_cnt;
-    logic        frame_end_pending;
-    // skid queue from FIFO
-    logic [64:0] q0, q1;
-    logic        q0_valid, q1_valid, rd_inflight;
-    logic [1:0]  rd_pipe_cnt;  // reads issued but not yet valid
-    // write engine
-    logic        writing;
-    logic [7:0]  write_idx, write_len;
-    logic        write_frame_end;
-    logic [31:0] line_base;
-    logic [31:0] stall_cnt;
-
-    wire [31:0] cur_buf_base = ctrl_triple_mode ? wr_active_base
-                             : (cur_buf_sel ? buf1_base : buf0_base);
-    wire [1:0]  cur_buf_idx  = idx_of(cur_buf_base);
-    assign wr_active_onehot = onehot_of(cur_buf_idx);
-    assign wr_valid_out     = wr_in_progress & ctrl_enable;
-    wire [1:0]  q_count = {1'b0, q0_valid} + {1'b0, q1_valid};
-    wire        collect_free = !buf_ready[collect_sel] &&
-                               !(writing && write_sel == collect_sel);
-    wire        collect_accept = ctrl_enable && q0_valid && collect_free;
-    wire        q_room = ({1'b0, q_count} + {1'b0, rd_pipe_cnt} -
-                          (collect_accept ? 3'd1 : 3'd0)) < 3'd2;
-    wire        rd_issue = ctrl_enable && q_room && !fifo_empty_s;
-    wire        any_ready = buf_ready[0] || buf_ready[1] || writing;
-
-    // Bandwidth counters: accepted beats, waitrequest stall cycles,
-    // burst starts by length class, writer busy/gap cycles.
-    always_ff @(posedge clk or negedge reset_n) begin
-        if (!reset_n) begin
-            bw_wr_beats <= '0; bw_wr_wait <= '0; bw_wr_bursts <= '0;
-            bw_burst_full <= '0; bw_burst_short <= '0;
-            bw_sys_cycles <= '0; bw_wr_busy <= '0; bw_wr_gap <= '0;
-        end else begin
-            bw_sys_cycles <= bw_sys_cycles + 32'd1;
-            if (mem_write && !mem_waitrequest)
-                bw_wr_beats <= bw_wr_beats + 32'd1;
-            if (mem_write && mem_waitrequest)
-                bw_wr_wait <= bw_wr_wait + 32'd1;
-            if (writing)
-                bw_wr_busy <= bw_wr_busy + 32'd1;
-            if (!writing && (buf_ready[0] || buf_ready[1]))
-                bw_wr_gap <= bw_wr_gap + 32'd1;
-            if (!writing && ctrl_enable && buf_ready[write_sel] &&
-                frame_offset < frame_bytes_limit) begin
-                bw_wr_bursts <= bw_wr_bursts + 32'd1;
-                if (buf_len[write_sel] == 8'd64)
-                    bw_burst_full <= bw_burst_full + 32'd1;
-                else
-                    bw_burst_short <= bw_burst_short + 32'd1;
-            end
-        end
-    end
-
-    always_ff @(posedge clk or negedge reset_n) begin
-        if (!reset_n) begin
-            collect_buf <= '{default: '0};
-            buf_len[0] <= '0; buf_len[1] <= '0;
-            buf_ready[0] <= 1'b0; buf_ready[1] <= 1'b0;
-            buf_frame_end[0] <= 1'b0; buf_frame_end[1] <= 1'b0;
-            collect_sel <= 1'b0; write_sel <= 1'b0;
-            collect_cnt <= '0;
-            frame_end_pending <= 1'b0;
-            q0 <= '0; q1 <= '0; q0_valid <= 1'b0; q1_valid <= 1'b0;
-            rd_inflight <= 1'b0; rd_pipe_cnt <= '0;
-            writing <= 1'b0; write_idx <= '0; write_len <= '0;
-            write_frame_end <= 1'b0;
-            frame_offset <= '0; line_base <= '0;
-            stall_cnt <= '0; stall_last <= '0;
-            fifo_rd_en <= 1'b0;
-            mem_address <= '0; mem_burstcount <= '0;
-            mem_write <= 1'b0; mem_writedata <= '0;
-            mem_byteenable <= 8'hFF;
-            cur_buf_sel <= 1'b0;
-            completed_base <= 32'h1000_0000;
-            wr_shadow_base <= 32'h1020_0000;
-            wr_active_base <= 32'h1020_0000;
-            wr_pending <= 1'b0;
-            wr_in_progress <= 1'b0;
-            shadow_updated <= 1'b0;
-            completed_idx <= 2'd0;
-            cam_irq_pending <= 1'b0;
-            cam_irq_enable <= 1'b0;
-            cam_conflict_cnt <= '0;
-            capture_irq_cnt <= '0;
-            shadow_apply_cnt <= '0;
-            shadow_late_cnt <= '0;
-            reuse_fallback_cnt <= '0;
-            frame_cnt_sys <= '0;
-            frame_cyc_cnt <= '0; frame_sys_cycles <= '0;
-            frame_bytes_written <= '0;
-            pop_cnt <= '0; pop_cnt_last <= '0;
-        end else begin
-            fifo_rd_en <= 1'b0;
-            frame_cyc_cnt <= frame_cyc_cnt + 32'd1;
-            // v2 management register writes (decoded by cam_csr).
-            // A frame completion later in this block wins over a
-            // coincident IRQ clear / shadow write.
-            if (csr_wr_shadow_write) begin  // WR_SHADOW_BASE
-                wr_shadow_base <= ctrl_writedata;
-                shadow_updated <= 1'b1;
-                if (!wr_in_progress) begin
-                    // Between frames: this is the frame boundary
-                    // window, apply before next frame's data.
-                    wr_active_base   <= ctrl_writedata;
-                    wr_pending       <= 1'b0;
-                    shadow_apply_cnt <= shadow_apply_cnt + 32'd1;
-                end else begin
-                    // Mid-frame: hold pending, latch at completion.
-                    wr_pending      <= 1'b1;
-                    shadow_late_cnt <= shadow_late_cnt + 32'd1;
-                end
-            end
-            if (csr_irq_clear_write && ctrl_writedata[0])
-                cam_irq_pending <= 1'b0;
-            if (csr_irq_enable_write)
-                cam_irq_enable <= ctrl_writedata[0];
-            if (csr_conflict_clear)
-                cam_conflict_cnt <= '0;
-            if (writing)
-                stall_cnt <= stall_cnt + 32'd1;  // write-busy cycles/frame
-
-            // ---- skid queue ----
-            if (fifo_rd_valid) begin
-                rd_inflight <= 1'b0;
-                if (!q0_valid || (collect_accept && !q1_valid)) begin
-                    q0 <= fifo_rd_data;
-                    q0_valid <= 1'b1;
-                end else if (!q1_valid || collect_accept) begin
-                    q1 <= fifo_rd_data;
-                    q1_valid <= 1'b1;
-                end
-            end
-            if (collect_accept) begin
-                if (q1_valid && !fifo_rd_valid) begin
-                    q0 <= q1; q0_valid <= 1'b1; q1_valid <= 1'b0;
-                end else if (q1_valid && fifo_rd_valid) begin
-                    q0 <= q1; q0_valid <= 1'b1;
-                end else if (!fifo_rd_valid) begin
-                    q0_valid <= 1'b0;
-                end
-            end
-            if (rd_issue) begin
-                fifo_rd_en <= 1'b1;
-                rd_inflight <= 1'b1;
-            end
-            case ({rd_issue, fifo_rd_valid})
-                2'b10: rd_pipe_cnt <= rd_pipe_cnt + 2'd1;
-                2'b01: rd_pipe_cnt <= rd_pipe_cnt - 2'd1;
-                default: ;
-            endcase
-
-            if (!ctrl_enable) begin
-                wr_in_progress <= 1'b0;
-                wr_pending <= 1'b0;
-                buf_ready[0] <= 1'b0; buf_ready[1] <= 1'b0;
-                buf_frame_end[0] <= 1'b0; buf_frame_end[1] <= 1'b0;
-                collect_sel <= 1'b0; write_sel <= 1'b0;
-                collect_cnt <= '0;
-                frame_end_pending <= 1'b0;
-                q0_valid <= 1'b0; q1_valid <= 1'b0;
-                writing <= 1'b0;
-                mem_write <= 1'b0;
-                frame_offset <= '0; line_base <= '0;
-                if (!fifo_empty_s && !rd_inflight) begin
-                    fifo_rd_en <= 1'b1;
-                    rd_inflight <= 1'b1;
-                end
-            end else begin
-                // ---- collect ----
-                if (collect_accept) begin
-                    if (q0[64]) begin
-                        if (collect_cnt != 0) begin
-                            buf_len[collect_sel] <= collect_cnt;
-                            buf_ready[collect_sel] <= 1'b1;
-                            buf_frame_end[collect_sel] <= q0[63];
-                            collect_sel <= ~collect_sel;
-                            collect_cnt <= '0;
-                        end else if (q0[63]) begin
-                            frame_end_pending <= 1'b1;
-                        end
-                    end else begin
-                        if (!wr_in_progress) begin
-                            // First data word of a new capture frame.
-                            wr_in_progress <= 1'b1;
-                            if (rd_sync_valid &&
-                                rd_sync_idx == cur_buf_idx)
-                                cam_conflict_cnt <= cam_conflict_cnt + 32'd1;
-                            if (ctrl_triple_mode && !shadow_updated &&
-                                frame_cnt_sys != 0)
-                                reuse_fallback_cnt <=
-                                    reuse_fallback_cnt + 32'd1;
-                        end
-                        pop_cnt <= pop_cnt + 32'd1;
-                        collect_buf[collect_sel][collect_cnt[5:0]] <= q0[63:0];
-                        if (collect_cnt == 8'd63) begin
-                            buf_len[collect_sel] <= 8'd64;
-                            buf_ready[collect_sel] <= 1'b1;
-                            buf_frame_end[collect_sel] <= 1'b0;
-                            collect_sel <= ~collect_sel;
-                            collect_cnt <= '0;
-                        end else begin
-                            collect_cnt <= collect_cnt + 8'd1;
-                        end
-                    end
-                end
-
-                // ---- write engine ----
-                if (!writing) begin
-                    mem_write <= 1'b0;
-                    if (buf_ready[write_sel]) begin
-                        write_len <= buf_len[write_sel];
-                        write_frame_end <= buf_frame_end[write_sel];
-                        write_idx <= '0;
-                        buf_ready[write_sel] <= 1'b0;
-                        buf_frame_end[write_sel] <= 1'b0;
-                        if (frame_offset >= frame_bytes_limit) begin
-                            // discard: complete immediately next cycle
-                            writing <= 1'b1;
-                            write_len <= 8'd0;
-                        end else begin
-                            mem_address <= cur_buf_base + frame_offset;
-                            mem_burstcount <= buf_len[write_sel];
-                            mem_writedata <= collect_buf[write_sel][0];
-                            mem_byteenable <= 8'hFF;
-                            mem_write <= 1'b1;
-                            writing <= 1'b1;
-                        end
-                    end else if (frame_end_pending && !any_ready) begin
-                        frame_end_pending <= 1'b0;
-                        completed_base <= cur_buf_base;
-                        completed_idx <= cur_buf_idx;
-                        cam_irq_pending <= 1'b1;
-                        capture_irq_cnt <= capture_irq_cnt + 32'd1;
-                        wr_in_progress <= 1'b0;
-                        if (ctrl_triple_mode) begin
-                            if (wr_pending) begin
-                                wr_active_base <= wr_shadow_base;
-                                wr_pending <= 1'b0;
-                                shadow_apply_cnt <= shadow_apply_cnt + 32'd1;
-                                shadow_updated <= 1'b1;
-                            end else begin
-                                // SW applies the next surface in the boundary
-                                // window after the capture IRQ; if it does not,
-                                // the same surface is reused (frame dropped).
-                                shadow_updated <= 1'b0;
-                            end
-                        end else begin
-                            cur_buf_sel <= ~cur_buf_sel;
-                        end
-                        frame_offset <= '0;
-                        line_base <= '0;
-                        frame_cnt_sys <= frame_cnt_sys + 32'd1;
-                        frame_bytes_written <= frame_offset;
-                        pop_cnt_last <= pop_cnt;
-                        pop_cnt <= '0;
-                        frame_sys_cycles <= frame_cyc_cnt;
-                        stall_last <= stall_cnt;
-                        stall_cnt <= '0;
-                        frame_cyc_cnt <= '0;
-                    end
-                end else if (write_len == 0) begin
-                    // discarded buffer
-                    writing <= 1'b0;
-                    write_sel <= ~write_sel;
-                    frame_offset <= frame_offset + {21'b0, buf_len[write_sel], 3'b0};
-                    if (write_frame_end) begin
-                        completed_base <= cur_buf_base;
-                        completed_idx <= cur_buf_idx;
-                        cam_irq_pending <= 1'b1;
-                        capture_irq_cnt <= capture_irq_cnt + 32'd1;
-                        wr_in_progress <= 1'b0;
-                        if (ctrl_triple_mode) begin
-                            if (wr_pending) begin
-                                wr_active_base <= wr_shadow_base;
-                                wr_pending <= 1'b0;
-                                shadow_apply_cnt <= shadow_apply_cnt + 32'd1;
-                                shadow_updated <= 1'b1;
-                            end else begin
-                                // SW applies the next surface in the boundary
-                                // window after the capture IRQ; if it does not,
-                                // the same surface is reused (frame dropped).
-                                shadow_updated <= 1'b0;
-                            end
-                        end else begin
-                            cur_buf_sel <= ~cur_buf_sel;
-                        end
-                        frame_offset <= '0;
-                        line_base <= '0;
-                        frame_cnt_sys <= frame_cnt_sys + 32'd1;
-                        frame_bytes_written <= frame_offset;
-                        pop_cnt_last <= pop_cnt;
-                        pop_cnt <= '0;
-                        frame_sys_cycles <= frame_cyc_cnt;
-                        stall_last <= stall_cnt;
-                        stall_cnt <= '0;
-                        frame_cyc_cnt <= '0;
-                    end
-                end else if (!mem_waitrequest) begin
-                    if (write_idx == write_len - 8'd1) begin
-                        mem_write <= 1'b0;
-                        writing <= 1'b0;
-                        write_sel <= ~write_sel;
-                        frame_offset <= frame_offset + {21'b0, write_len, 3'b0};
-                        if (write_frame_end) begin
-                            completed_base <= cur_buf_base;
-                            completed_idx <= cur_buf_idx;
-                            cam_irq_pending <= 1'b1;
-                            capture_irq_cnt <= capture_irq_cnt + 32'd1;
-                            wr_in_progress <= 1'b0;
-                            if (ctrl_triple_mode) begin
-                                if (wr_pending) begin
-                                    wr_active_base <= wr_shadow_base;
-                                    wr_pending <= 1'b0;
-                                    shadow_apply_cnt <= shadow_apply_cnt + 32'd1;
-                                    shadow_updated <= 1'b1;
-                                end else begin
-                                    // SW applies the next surface in the boundary
-                                    // window after the capture IRQ; if it does not,
-                                    // the same surface is reused (frame dropped).
-                                    shadow_updated <= 1'b0;
-                                end
-                            end else begin
-                                cur_buf_sel <= ~cur_buf_sel;
-                            end
-                            frame_offset <= '0;
-                            line_base <= '0;
-                            frame_cnt_sys <= frame_cnt_sys + 32'd1;
-                            frame_bytes_written <= frame_offset;
-                            pop_cnt_last <= pop_cnt;
-                            pop_cnt <= '0;
-                            frame_sys_cycles <= frame_cyc_cnt;
-                        stall_last <= stall_cnt;
-                        stall_cnt <= '0;
-                            frame_cyc_cnt <= '0;
-                        end
-                    end else begin
-                        write_idx <= write_idx + 8'd1;
-                        mem_writedata <= collect_buf[write_sel][write_idx[5:0] + 6'd1];
-                    end
-                end
-            end
-        end
-    end
+    // ---------------- Burst writer (cam_burst_writer.sv) ----------------
+    cam_burst_writer u_cam_burst_writer (
+        .clk(clk), .reset_n(reset_n),
+        .ctrl_enable(ctrl_enable),
+        .ctrl_triple_mode(ctrl_triple_mode),
+        .buf0_base(buf0_base), .buf1_base(buf1_base),
+        .frame_bytes_limit(frame_bytes_limit),
+        .csr_wr_shadow_write(csr_wr_shadow_write),
+        .csr_irq_clear_write(csr_irq_clear_write),
+        .csr_irq_enable_write(csr_irq_enable_write),
+        .csr_conflict_clear(csr_conflict_clear),
+        .ctrl_writedata(ctrl_writedata),
+        .rd_sync_valid(rd_sync_valid),
+        .rd_sync_idx(rd_sync_idx),
+        .fifo_empty_s(fifo_empty_s),
+        .fifo_rd_data(fifo_rd_data),
+        .fifo_rd_valid(fifo_rd_valid),
+        .fifo_rd_en(fifo_rd_en),
+        .mem_address(mem_address),
+        .mem_burstcount(mem_burstcount),
+        .mem_write(mem_write),
+        .mem_writedata(mem_writedata),
+        .mem_waitrequest(mem_waitrequest),
+        .mem_byteenable(mem_byteenable),
+        .completed_base(completed_base),
+        .wr_active_onehot(wr_active_onehot),
+        .wr_valid_out(wr_valid_out),
+        .wr_shadow_base(wr_shadow_base),
+        .wr_active_base(wr_active_base),
+        .wr_pending(wr_pending),
+        .wr_in_progress(wr_in_progress),
+        .shadow_updated(shadow_updated),
+        .completed_idx(completed_idx),
+        .cam_irq_pending(cam_irq_pending),
+        .cam_irq_enable(cam_irq_enable),
+        .cam_conflict_cnt(cam_conflict_cnt),
+        .capture_irq_cnt(capture_irq_cnt),
+        .shadow_apply_cnt(shadow_apply_cnt),
+        .shadow_late_cnt(shadow_late_cnt),
+        .reuse_fallback_cnt(reuse_fallback_cnt),
+        .frame_cnt_sys(frame_cnt_sys),
+        .frame_sys_cycles(frame_sys_cycles),
+        .stall_last(stall_last),
+        .frame_bytes_written(frame_bytes_written),
+        .pop_cnt_last(pop_cnt_last),
+        .cur_buf_sel(cur_buf_sel),
+        .bw_wr_beats(bw_wr_beats), .bw_wr_wait(bw_wr_wait),
+        .bw_wr_bursts(bw_wr_bursts),
+        .bw_burst_full(bw_burst_full),
+        .bw_burst_short(bw_burst_short),
+        .bw_sys_cycles(bw_sys_cycles),
+        .bw_wr_busy(bw_wr_busy), .bw_wr_gap(bw_wr_gap)
+    );
 endmodule

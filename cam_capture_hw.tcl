@@ -21,6 +21,8 @@ add_fileset_file wb_gamma.sv SYSTEM_VERILOG PATH rtl/capture/wb_gamma.sv
 add_fileset_file ccm.sv SYSTEM_VERILOG PATH rtl/capture/ccm.sv
 add_fileset_file saturation_rgb565.sv SYSTEM_VERILOG PATH rtl/capture/saturation_rgb565.sv
 add_fileset_file cam_csr.sv SYSTEM_VERILOG PATH rtl/control/cam_csr.sv
+add_fileset_file cam_async_fifo.sv SYSTEM_VERILOG PATH rtl/memory/cam_async_fifo.sv
+add_fileset_file cam_burst_writer.sv SYSTEM_VERILOG PATH rtl/memory/cam_burst_writer.sv
 
 add_interface clk clock end
 set_interface_property clk clockRate 0
