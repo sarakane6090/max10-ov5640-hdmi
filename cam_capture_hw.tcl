@@ -16,6 +16,11 @@ set_module_property REPORT_HIERARCHY false
 add_fileset QUARTUS_SYNTH QUARTUS_SYNTH "" ""
 set_fileset_property QUARTUS_SYNTH TOP_LEVEL cam_capture
 add_fileset_file cam_capture.sv SYSTEM_VERILOG PATH rtl/capture/cam_capture.sv TOP_LEVEL_FILE
+add_fileset_file demosaic.sv SYSTEM_VERILOG PATH rtl/capture/demosaic.sv
+add_fileset_file wb_gamma.sv SYSTEM_VERILOG PATH rtl/capture/wb_gamma.sv
+add_fileset_file ccm.sv SYSTEM_VERILOG PATH rtl/capture/ccm.sv
+add_fileset_file saturation_rgb565.sv SYSTEM_VERILOG PATH rtl/capture/saturation_rgb565.sv
+add_fileset_file cam_csr.sv SYSTEM_VERILOG PATH rtl/control/cam_csr.sv
 
 add_interface clk clock end
 set_interface_property clk clockRate 0

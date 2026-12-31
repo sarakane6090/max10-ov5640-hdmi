@@ -16,6 +16,8 @@ set_module_property REPORT_HIERARCHY false
 add_fileset QUARTUS_SYNTH QUARTUS_SYNTH "" ""
 set_fileset_property QUARTUS_SYNTH TOP_LEVEL fb_reader
 add_fileset_file fb_reader.sv SYSTEM_VERILOG PATH rtl/display/fb_reader.sv TOP_LEVEL_FILE
+add_fileset_file fps_osd.sv SYSTEM_VERILOG PATH rtl/display/fps_osd.sv
+add_fileset_file fb_csr.sv SYSTEM_VERILOG PATH rtl/control/fb_csr.sv
 
 add_interface clk clock end
 set_interface_property clk clockRate 0

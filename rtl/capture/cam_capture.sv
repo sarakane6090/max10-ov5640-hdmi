@@ -1,7 +1,8 @@
 // OV5640 DVP RAW8 capture -> LPDDR2 framebuffer (triple buffered)
-// - cam_pclk domain: RAW8 (1 byte/pixel) bilinear demosaic (Bayer
-//   phase selectable, default 1 as calibrated on ZYBO Z7-20) +
-//   black level / WB / gamma / CCM 3x3 / saturation pipeline,
+// - cam_pclk domain: RAW8 (1 byte/pixel) input + line buffers +
+//   3x3 window, then the color pipeline in submodules
+//   (demosaic.sv -> wb_gamma.sv -> ccm.sv -> saturation_rgb565.sv,
+//   same stage count/latency as the original inline pipeline),
 //   pack 4 RGB565 pixels into 64-bit words, push into async FIFO.
 //   Three rotating line buffers (1280x8 each) avoid same-buffer
 //   read-during-write ambiguity on MAX 10 M9K (ZYBO used two).
@@ -12,7 +13,10 @@
 //   write to LPDDR2. On frame marker, publish completed_base and swap
 //   the write buffer (fb_reader latches completed_base at its frame
 //   start, so display never reads the buffer being written).
-// Control registers (Avalon slave, word addressed, v2 triple buffer):
+// Control registers live in rtl/control/cam_csr.sv (map decode,
+// config registers, read mux); this module keeps the stateful
+// management registers next to the writer engine, driven by the
+// CSR's decoded write strobes.  Map (word addressed, v2):
 //   0: CTRL   [0]=enable [1]=vsync_blank_high [2]=sample_on_negedge
 //             [3]=href_gap_sync [4]=triple_mode (SW-managed write shadow)
 //   1: BUF0_BASE  2: BUF1_BASE  16: BUF2_BASE
@@ -84,7 +88,7 @@ module cam_capture (
     localparam int FIFO_AW    = 10;
     localparam int BURST_MAX  = 64;
 
-    // ---------------- Control registers (sys domain) ----------------
+    // ---------------- Control registers (cam_csr.sv) ----------------
     logic        ctrl_enable, ctrl_vsync_blank_high, ctrl_sample_negedge, ctrl_href_sync;
     logic        ctrl_triple_mode;
     // RAW8 color pipeline configuration (defaults: ZYBO final values)
@@ -92,6 +96,8 @@ module cam_capture (
     logic [71:0] color_ccm;     // 9x signed 8-bit, m00 in [7:0]
     logic [18:0] color_ctrl;    // gamma, phase, black, saturation
     logic [31:0] buf0_base, buf1_base, buf2_base, frame_bytes_limit;
+    logic        csr_wr_shadow_write, csr_irq_clear_write;
+    logic        csr_irq_enable_write, csr_conflict_clear;
     // v2 write-shadow management (driven by writer block below)
     logic [31:0] wr_shadow_base, wr_active_base;
     logic        wr_pending, wr_in_progress, shadow_updated;
@@ -141,106 +147,73 @@ module cam_capture (
     logic [31:0] bytes_frame_s1, bytes_frame_sys;
     logic [31:0] frame_cyc_cnt;
     // bandwidth measurement counters (sys domain)
+    logic [31:0] stall_last;
     logic [31:0] bw_wr_beats, bw_wr_wait, bw_wr_bursts;
     logic [31:0] bw_burst_full, bw_burst_short;
     logic [31:0] bw_sys_cycles, bw_wr_busy, bw_wr_gap;
 
-    assign ctrl_waitrequest = 1'b0;
-    always_comb begin
-        case (ctrl_address)
-            6'd0:    ctrl_readdata = {27'd0, ctrl_triple_mode, ctrl_href_sync,
-                                      ctrl_sample_negedge,
-                                      ctrl_vsync_blank_high, ctrl_enable};
-            6'd1:    ctrl_readdata = buf0_base;
-            6'd2:    ctrl_readdata = buf1_base;
-            6'd3:    ctrl_readdata = {19'd0, fifo_level_sys,
-                                      cur_buf_sel, overflow_sys};
-            6'd4:    ctrl_readdata = frame_cnt_sys;
-            6'd5:    ctrl_readdata = {16'd0, lines_low_sys};
-            6'd6:    ctrl_readdata = stall_last;
-            6'd7:    ctrl_readdata = {16'd0, bytes_line_sys};
-            6'd8:    ctrl_readdata = {16'd0, pix_line_sys};
-            6'd9:    ctrl_readdata = {overflow_cnt_sys, words_line_sys};
-            6'd10:   ctrl_readdata = frame_sys_cycles;
-            6'd11:   ctrl_readdata = completed_base;
-            6'd12:   ctrl_readdata = {{(31-FIFO_AW){1'b0}}, fifo_max_level};
-            6'd13:   ctrl_readdata = frame_bytes_written;
-            6'd14:   ctrl_readdata = pop_cnt_last;
-            6'd15:   ctrl_readdata = push_cnt_sys;
-            6'd16:   ctrl_readdata = buf2_base;
-            6'd17:   ctrl_readdata = wr_shadow_base;
-            6'd18:   ctrl_readdata = wr_active_base;
-            6'd19:   ctrl_readdata = {31'd0, cam_irq_pending};
-            6'd20:   ctrl_readdata = {31'd0, cam_irq_enable};
-            6'd21:   ctrl_readdata = cam_conflict_cnt;
-            6'd22:   ctrl_readdata = {19'd0, rd_sync_valid, rd_sync_idx,
-                                      shadow_updated, ctrl_triple_mode,
-                                      wr_in_progress, wr_pending,
-                                      completed_idx, idx_of(wr_shadow_base),
-                                      idx_of(wr_active_base)};
-            6'd23:   ctrl_readdata = capture_irq_cnt;
-            6'd24:   ctrl_readdata = shadow_apply_cnt;
-            6'd25:   ctrl_readdata = shadow_late_cnt;
-            6'd26:   ctrl_readdata = reuse_fallback_cnt;
-            6'd27:   ctrl_readdata = {8'd0, color_wb};
-            6'd28:   ctrl_readdata = {8'd0, color_ccm[23:0]};
-            6'd29:   ctrl_readdata = {8'd0, color_ccm[47:24]};
-            6'd30:   ctrl_readdata = {8'd0, color_ccm[71:48]};
-            6'd31:   ctrl_readdata = {13'd0, color_ctrl};
-            6'd32:   ctrl_readdata = pclk_per_frame_sys;
-            6'd33:   ctrl_readdata = pix_frame_sys;
-            6'd34:   ctrl_readdata = bytes_frame_sys;
-            6'd35:   ctrl_readdata = {16'd0, lines_high_sys};
-            6'd36:   ctrl_readdata = bw_wr_beats;
-            6'd37:   ctrl_readdata = bw_wr_wait;
-            6'd38:   ctrl_readdata = bw_wr_bursts;
-            6'd39:   ctrl_readdata = bw_burst_full;
-            6'd40:   ctrl_readdata = bw_burst_short;
-            6'd41:   ctrl_readdata = bw_sys_cycles;
-            6'd42:   ctrl_readdata = bw_wr_busy;
-            6'd43:   ctrl_readdata = bw_wr_gap;
-            default: ctrl_readdata = 32'hCAFE_5640;
-        endcase
-    end
-
-    always_ff @(posedge clk or negedge reset_n) begin
-        if (!reset_n) begin
-            ctrl_enable           <= 1'b0;
-            ctrl_vsync_blank_high <= 1'b1;
-            ctrl_sample_negedge   <= 1'b0;
-            ctrl_href_sync        <= 1'b0;
-            ctrl_triple_mode      <= 1'b0;
-            buf0_base             <= 32'h1000_0000;
-            buf1_base             <= 32'h1020_0000;
-            buf2_base             <= 32'h1040_0000;
-            frame_bytes_limit     <= 32'd1280 * 32'd720 * 32'd2;
-            color_wb              <= {8'd124, 8'd128, 8'd116};
-            color_ccm             <= {8'sd79, -8'sd31, -8'sd14,
-                                      8'sd15, 8'sd31, -8'sd16,
-                                      -8'sd16, -8'sd9, 8'sd62};
-            color_ctrl            <= {1'b1, 2'd1, 8'd16, 8'd144};
-        end else if (ctrl_write) begin
-            case (ctrl_address)
-                6'd0: begin
-                    ctrl_enable           <= ctrl_writedata[0];
-                    ctrl_vsync_blank_high <= ctrl_writedata[1];
-                    ctrl_sample_negedge   <= ctrl_writedata[2];
-                    ctrl_href_sync        <= ctrl_writedata[3];
-                    ctrl_triple_mode      <= ctrl_writedata[4];
-                end
-                6'd1:  buf0_base         <= ctrl_writedata;
-                6'd2:  buf1_base         <= ctrl_writedata;
-                6'd13: frame_bytes_limit <= ctrl_writedata;
-                6'd16: buf2_base         <= ctrl_writedata;
-                6'd27: color_wb          <= ctrl_writedata[23:0];
-                6'd28: color_ccm[23:0]   <= ctrl_writedata[23:0];
-                6'd29: color_ccm[47:24]  <= ctrl_writedata[23:0];
-                6'd30: color_ccm[71:48]  <= ctrl_writedata[23:0];
-                6'd31: color_ctrl        <= ctrl_writedata[18:0];
-                default: ;
-            endcase
-        end
-    end
+    cam_csr u_cam_csr (
+        .clk(clk), .reset_n(reset_n),
+        .ctrl_address(ctrl_address), .ctrl_write(ctrl_write),
+        .ctrl_writedata(ctrl_writedata),
+        .ctrl_readdata(ctrl_readdata),
+        .ctrl_waitrequest(ctrl_waitrequest),
+        .ctrl_enable(ctrl_enable),
+        .ctrl_vsync_blank_high(ctrl_vsync_blank_high),
+        .ctrl_sample_negedge(ctrl_sample_negedge),
+        .ctrl_href_sync(ctrl_href_sync),
+        .ctrl_triple_mode(ctrl_triple_mode),
+        .buf0_base(buf0_base), .buf1_base(buf1_base),
+        .buf2_base(buf2_base),
+        .frame_bytes_limit(frame_bytes_limit),
+        .color_wb(color_wb), .color_ccm(color_ccm),
+        .color_ctrl(color_ctrl),
+        .wr_shadow_write(csr_wr_shadow_write),
+        .irq_clear_write(csr_irq_clear_write),
+        .irq_enable_write(csr_irq_enable_write),
+        .conflict_clear(csr_conflict_clear),
+        .fifo_level_sys(fifo_level_sys),
+        .cur_buf_sel(cur_buf_sel),
+        .overflow_sys(overflow_sys),
+        .frame_cnt_sys(frame_cnt_sys),
+        .lines_low_sys(lines_low_sys),
+        .stall_last(stall_last),
+        .bytes_line_sys(bytes_line_sys),
+        .pix_line_sys(pix_line_sys),
+        .overflow_cnt_sys(overflow_cnt_sys),
+        .words_line_sys(words_line_sys),
+        .frame_sys_cycles(frame_sys_cycles),
+        .completed_base(completed_base),
+        .fifo_max_level(fifo_max_level),
+        .frame_bytes_written(frame_bytes_written),
+        .pop_cnt_last(pop_cnt_last),
+        .push_cnt_sys(push_cnt_sys),
+        .wr_shadow_base(wr_shadow_base),
+        .wr_active_base(wr_active_base),
+        .cam_irq_pending(cam_irq_pending),
+        .cam_irq_enable(cam_irq_enable),
+        .cam_conflict_cnt(cam_conflict_cnt),
+        .rd_sync_valid(rd_sync_valid),
+        .rd_sync_idx(rd_sync_idx),
+        .shadow_updated(shadow_updated),
+        .wr_in_progress(wr_in_progress),
+        .wr_pending(wr_pending),
+        .completed_idx(completed_idx),
+        .capture_irq_cnt(capture_irq_cnt),
+        .shadow_apply_cnt(shadow_apply_cnt),
+        .shadow_late_cnt(shadow_late_cnt),
+        .reuse_fallback_cnt(reuse_fallback_cnt),
+        .pclk_per_frame_sys(pclk_per_frame_sys),
+        .pix_frame_sys(pix_frame_sys),
+        .bytes_frame_sys(bytes_frame_sys),
+        .lines_high_sys(lines_high_sys),
+        .bw_wr_beats(bw_wr_beats), .bw_wr_wait(bw_wr_wait),
+        .bw_wr_bursts(bw_wr_bursts),
+        .bw_burst_full(bw_burst_full),
+        .bw_burst_short(bw_burst_short),
+        .bw_sys_cycles(bw_sys_cycles),
+        .bw_wr_busy(bw_wr_busy), .bw_wr_gap(bw_wr_gap)
+    );
 
     // config sync to pclk domain
     logic [3:0] cfg_sync1, cfg_sync2;
@@ -421,58 +394,57 @@ module cam_capture (
         lb2_rd <= lb2[in_x];
     end
     logic [7:0]  w00,w01,w02, w10,w11,w12, w20,w21,w22;
-    logic        pipe_valid, pipe2_valid, pipe3_valid;
-    logic        pipe3b_valid, pipe4_valid, pipe5_valid;
+    logic        pipe_valid;
     logic [10:0] pipe_x;
     logic [9:0]  pipe_y;
     logic [7:0]  pipe_d;
+    // Color pipeline submodule outputs (see instantiations below)
+    logic        pipe2_valid, pipe3_valid, pipe4_valid, pipe5_valid;
     logic [7:0]  pipe2_r, pipe2_g, pipe2_b;
     logic [7:0]  pipe3_r, pipe3_g, pipe3_b;
-    logic signed [15:0] ccm_prod [9];
     logic [7:0]  pipe4_r, pipe4_g, pipe4_b;
-    logic signed [11:0] pipe5_y, pipe5_dr, pipe5_dg, pipe5_db;
+    logic [15:0] pipe5_pix565;
     logic [10:0] out_pix_line;
     logic [31:0] out_pix_frame, out_pix_frame_last;
     logic [31:0] in_bytes_frame, in_bytes_frame_last;
     logic [3:0]  drain_cnt;           // pipeline drain after HREF fall
 
-    function automatic logic [7:0] apply_wb(input logic [7:0] v,
-                                            input logic [7:0] gain);
-        logic [15:0] t;
-        logic signed [9:0] sv;
-        sv = $signed({2'b00, v}) - $signed({2'b00, black_p});
-        if (sv < 0) sv = 0;
-        t = (sv[7:0] * gain) >> 7;
-        if (t > 255) t = 255;
-        if (gamma_p) begin
-            if (t < 128) t = t + (t >> 2);
-            else t = t + 32 - ((t - 128) >> 3);
-            if (t > 255) t = 255;
-        end
-        return t[7:0];
-    endfunction
-    function automatic logic [7:0] clamp255(input logic signed [17:0] v);
-        if (v < 0) return 0;
-        if (v > 255) return 255;
-        return v[7:0];
-    endfunction
-    // combinational demosaic from window (center w11 at (x-1,y-1));
-    // identical parity mapping to the ZYBO implementation
-    logic [7:0] dm_r, dm_g, dm_b;
-    always_comb begin
-        logic [9:0] cross_avg, diag_avg, h_avg, v_avg;
-        cross_avg = (w01 + w10 + w12 + w21) >> 2;
-        diag_avg  = (w00 + w02 + w20 + w22) >> 2;
-        h_avg = (w10 + w12) >> 1;
-        v_avg = (w01 + w21) >> 1;
-        case ({(pipe_y[0] ^ 1'b1) ^ phase_p[1],
-               (pipe_x[0] ^ 1'b1) ^ phase_p[0]})
-            2'b00: begin dm_b=w11; dm_g=cross_avg[7:0]; dm_r=diag_avg[7:0]; end
-            2'b11: begin dm_r=w11; dm_g=cross_avg[7:0]; dm_b=diag_avg[7:0]; end
-            2'b01: begin dm_g=w11; dm_b=h_avg[7:0]; dm_r=v_avg[7:0]; end
-            default: begin dm_g=w11; dm_r=h_avg[7:0]; dm_b=v_avg[7:0]; end
-        endcase
-    end
+    // ---- Color pipeline (submodules, latency unchanged) ----
+    demosaic u_demosaic (
+        .clk(cam_pclk), .reset_n(reset_n),
+        .valid_in(pipe_valid), .x(pipe_x), .y(pipe_y),
+        .center_d(pipe_d), .phase(phase_p),
+        .w00(w00), .w01(w01), .w02(w02),
+        .w10(w10), .w11(w11), .w12(w12),
+        .w20(w20), .w21(w21), .w22(w22),
+        .valid_out(pipe2_valid),
+        .r(pipe2_r), .g(pipe2_g), .b(pipe2_b)
+    );
+    wb_gamma u_wb_gamma (
+        .clk(cam_pclk), .reset_n(reset_n),
+        .valid_in(pipe2_valid),
+        .r_in(pipe2_r), .g_in(pipe2_g), .b_in(pipe2_b),
+        .wb_r(wb_r_p), .wb_g(wb_g_p), .wb_b(wb_b_p),
+        .black_level(black_p), .gamma_en(gamma_p),
+        .valid_out(pipe3_valid),
+        .r(pipe3_r), .g(pipe3_g), .b(pipe3_b)
+    );
+    ccm u_ccm (
+        .clk(cam_pclk), .reset_n(reset_n),
+        .valid_in(pipe3_valid),
+        .r_in(pipe3_r), .g_in(pipe3_g), .b_in(pipe3_b),
+        .ccm(ccm_p),
+        .valid_out(pipe4_valid),
+        .r(pipe4_r), .g(pipe4_g), .b(pipe4_b)
+    );
+    saturation_rgb565 u_saturation_rgb565 (
+        .clk(cam_pclk), .reset_n(reset_n),
+        .valid_in(pipe4_valid),
+        .r_in(pipe4_r), .g_in(pipe4_g), .b_in(pipe4_b),
+        .saturation(sat_p),
+        .valid_out(pipe5_valid),
+        .pix565(pipe5_pix565)
+    );
     logic [63:0] word_buf;
     logic [15:0] bytes_line_cnt, pix_line_cnt;
     logic [15:0] lines_low_cnt, lines_high_cnt;
@@ -514,8 +486,7 @@ module cam_capture (
             in_x <= '0; in_y <= '0; lb_sel <= '0;
             w00<='0; w01<='0; w02<='0; w10<='0; w11<='0; w12<='0;
             w20<='0; w21<='0; w22<='0;
-            pipe_valid<=1'b0; pipe2_valid<=1'b0; pipe3_valid<=1'b0;
-            pipe3b_valid<=1'b0; pipe4_valid<=1'b0; pipe5_valid<=1'b0;
+            pipe_valid<=1'b0;
             pipe_x<='0; pipe_y<='0; pipe_d<='0;
             out_pix_line<='0; out_pix_frame<='0; out_pix_frame_last<='0;
             in_bytes_frame<='0; in_bytes_frame_last<='0;
@@ -603,74 +574,19 @@ module cam_capture (
                 if (in_x != 11'h7FF) in_x <= in_x + 11'd1;
             end
 
-            // ---- pipeline stage 1: demosaic averages ----
-            pipe2_valid <= pipe_valid;
-            if (pipe_valid) begin
-                if (pipe_x < 2 || pipe_y < 2) begin
-                    pipe2_r <= pipe_d; pipe2_g <= pipe_d; pipe2_b <= pipe_d;
-                end else begin
-                    pipe2_r <= dm_r; pipe2_g <= dm_g; pipe2_b <= dm_b;
-                end
-            end
-            // ---- stage 2: black/WB/gamma ----
-            pipe3_valid <= pipe2_valid;
-            if (pipe2_valid) begin
-                pipe3_r <= apply_wb(pipe2_r, wb_r_p);
-                pipe3_g <= apply_wb(pipe2_g, wb_g_p);
-                pipe3_b <= apply_wb(pipe2_b, wb_b_p);
-            end
-            // ---- stage 3: CCM products ----
-            pipe3b_valid <= pipe3_valid;
-            if (pipe3_valid) begin
-                ccm_prod[0] <= $signed(ccm_p[7:0])   * $signed({1'b0,pipe3_r});
-                ccm_prod[1] <= $signed(ccm_p[15:8])  * $signed({1'b0,pipe3_g});
-                ccm_prod[2] <= $signed(ccm_p[23:16]) * $signed({1'b0,pipe3_b});
-                ccm_prod[3] <= $signed(ccm_p[31:24]) * $signed({1'b0,pipe3_r});
-                ccm_prod[4] <= $signed(ccm_p[39:32]) * $signed({1'b0,pipe3_g});
-                ccm_prod[5] <= $signed(ccm_p[47:40]) * $signed({1'b0,pipe3_b});
-                ccm_prod[6] <= $signed(ccm_p[55:48]) * $signed({1'b0,pipe3_r});
-                ccm_prod[7] <= $signed(ccm_p[63:56]) * $signed({1'b0,pipe3_g});
-                ccm_prod[8] <= $signed(ccm_p[71:64]) * $signed({1'b0,pipe3_b});
-            end
-            // ---- stage 3b: CCM sum/clamp ----
-            pipe4_valid <= pipe3b_valid;
-            if (pipe3b_valid) begin
-                pipe4_r <= clamp255((ccm_prod[0]+ccm_prod[1]+ccm_prod[2]) >>> 5);
-                pipe4_g <= clamp255((ccm_prod[3]+ccm_prod[4]+ccm_prod[5]) >>> 5);
-                pipe4_b <= clamp255((ccm_prod[6]+ccm_prod[7]+ccm_prod[8]) >>> 5);
-            end
-            // ---- stage 4: luma/diffs for saturation ----
-            pipe5_valid <= pipe4_valid;
-            if (pipe4_valid) begin
-                logic signed [11:0] yv;
-                yv = ($signed({1'b0,pipe4_r}) +
-                      ($signed({1'b0,pipe4_g}) <<< 1) +
-                      $signed({1'b0,pipe4_b})) >>> 2;
-                pipe5_y  <= yv;
-                pipe5_dr <= $signed({1'b0,pipe4_r}) - yv;
-                pipe5_dg <= $signed({1'b0,pipe4_g}) - yv;
-                pipe5_db <= $signed({1'b0,pipe4_b}) - yv;
-            end
-            // ---- stage 5: saturation -> pack 4 pixels/word ----
+            // ---- color pipeline output: pack 4 pixels/word ----
+            // (demosaic/WB/gamma/CCM/saturation live in submodules)
             if (pipe5_valid) begin
-                logic signed [17:0] sr, sg, sb;
-                logic [7:0] r8, g8, b8;
-                logic [15:0] pix565;
-                sr = pipe5_y + (($signed({1'b0,sat_p}) * pipe5_dr) >>> 7);
-                sg = pipe5_y + (($signed({1'b0,sat_p}) * pipe5_dg) >>> 7);
-                sb = pipe5_y + (($signed({1'b0,sat_p}) * pipe5_db) >>> 7);
-                r8 = clamp255(sr); g8 = clamp255(sg); b8 = clamp255(sb);
-                pix565 = {r8[7:3], g8[7:2], b8[7:3]};
                 out_pix_frame <= out_pix_frame + 32'd1;
                 out_pix_line <= out_pix_line + 11'd1;
                 pix_line_cnt <= pix_line_cnt + 16'd1;
-                word_buf[pix_phase*16 +: 16] <= pix565;
+                word_buf[pix_phase*16 +: 16] <= pipe5_pix565;
                 if (pix_phase == 2'd3) begin
                     pix_phase <= '0;
                     if (words_line_cnt < 10'd512) begin
                         words_line_cnt <= words_line_cnt + 10'd1;
                         fifo_push <= enable_p;
-                        fifo_push_data <= {1'b0, pix565, word_buf[47:0]};
+                        fifo_push_data <= {1'b0, pipe5_pix565, word_buf[47:0]};
                     end
                 end else begin
                     pix_phase <= pix_phase + 2'd1;
@@ -763,7 +679,7 @@ module cam_capture (
     logic [7:0]  write_idx, write_len;
     logic        write_frame_end;
     logic [31:0] line_base;
-    logic [31:0] stall_cnt, stall_last;
+    logic [31:0] stall_cnt;
 
     wire [31:0] cur_buf_base = ctrl_triple_mode ? wr_active_base
                              : (cur_buf_sel ? buf1_base : buf0_base);
@@ -848,31 +764,30 @@ module cam_capture (
         end else begin
             fifo_rd_en <= 1'b0;
             frame_cyc_cnt <= frame_cyc_cnt + 32'd1;
-            // v2 management register writes. A frame completion later in
-            // this block wins over a coincident IRQ clear / shadow write.
-            if (ctrl_write) begin
-                case (ctrl_address)
-                    6'd17: begin  // WR_SHADOW_BASE
-                        wr_shadow_base <= ctrl_writedata;
-                        shadow_updated <= 1'b1;
-                        if (!wr_in_progress) begin
-                            // Between frames: this is the frame boundary
-                            // window, apply before next frame's data.
-                            wr_active_base   <= ctrl_writedata;
-                            wr_pending       <= 1'b0;
-                            shadow_apply_cnt <= shadow_apply_cnt + 32'd1;
-                        end else begin
-                            // Mid-frame: hold pending, latch at completion.
-                            wr_pending      <= 1'b1;
-                            shadow_late_cnt <= shadow_late_cnt + 32'd1;
-                        end
-                    end
-                    6'd19: if (ctrl_writedata[0]) cam_irq_pending <= 1'b0;
-                    6'd20: cam_irq_enable <= ctrl_writedata[0];
-                    6'd21: cam_conflict_cnt <= '0;
-                    default: ;
-                endcase
+            // v2 management register writes (decoded by cam_csr).
+            // A frame completion later in this block wins over a
+            // coincident IRQ clear / shadow write.
+            if (csr_wr_shadow_write) begin  // WR_SHADOW_BASE
+                wr_shadow_base <= ctrl_writedata;
+                shadow_updated <= 1'b1;
+                if (!wr_in_progress) begin
+                    // Between frames: this is the frame boundary
+                    // window, apply before next frame's data.
+                    wr_active_base   <= ctrl_writedata;
+                    wr_pending       <= 1'b0;
+                    shadow_apply_cnt <= shadow_apply_cnt + 32'd1;
+                end else begin
+                    // Mid-frame: hold pending, latch at completion.
+                    wr_pending      <= 1'b1;
+                    shadow_late_cnt <= shadow_late_cnt + 32'd1;
+                end
             end
+            if (csr_irq_clear_write && ctrl_writedata[0])
+                cam_irq_pending <= 1'b0;
+            if (csr_irq_enable_write)
+                cam_irq_enable <= ctrl_writedata[0];
+            if (csr_conflict_clear)
+                cam_conflict_cnt <= '0;
             if (writing)
                 stall_cnt <= stall_cnt + 32'd1;  // write-busy cycles/frame
 

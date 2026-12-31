@@ -21,11 +21,17 @@ OV5640カメラ（RAW8）→ MAX 10 FPGAでデモザイク・色処理 → LPDDR
 
 ```
 rtl/top.sv                  統合のみ（PWDN/RSTシーケンス含む）
-rtl/capture/cam_capture.sv  DVP受信・デモザイク・WB/ガンマ/CCM/彩度・RGB565化
-                            （非同期FIFO・Avalon-MMライタ・CSR/IRQ含む）
-rtl/display/fb_reader.sv    Avalon-MMリーダ・FIFO・720pタイミング・FPS OSD
-                            （CSR/IRQ含む）
-rtl/memory/ rtl/control/    上記モジュール内の該当セクションへの案内
+rtl/capture/cam_capture.sv  DVP受信・ラインバッファ・3x3ウィンドウ・
+                            4画素パック（非同期FIFO・Avalon-MMライタ含む）
+rtl/capture/demosaic.sv     双線形デモザイク（1段）
+rtl/capture/wb_gamma.sv     黒レベル/WB/ガンマ（1段）
+rtl/capture/ccm.sv          CCM 3x3（積→和/クランプ、2段）
+rtl/capture/saturation_rgb565.sv  彩度・RGB565化（差分1段＋組み合わせ）
+rtl/display/fb_reader.sv    Avalon-MMリーダ・FIFO・720pタイミング
+rtl/display/fps_osd.sv      FPS OSD（表示側重ね、フォントROM含む）
+rtl/control/cam_csr.sv      cam_capture CSR（レジスタ0〜43）
+rtl/control/fb_csr.sv       fb_reader CSR（レジスタ0〜31）
+rtl/memory/                 DMA分離は残課題（案内README）
 software/main.c             初期化とメインループ・統計表示
 software/board.h            ベースアドレス・CSR定義
 software/driver/ov5640.c    OV5640 SCCB制御・色設定・タイミング切替
@@ -38,7 +44,7 @@ experiments/                これまでの実験プロジェクト一式
                             （旧トップREADMEは experiments/README.md）
 ```
 
-メモリ/制御ロジックは検証済みタイミング・CDC挙動を変えないため、cam_capture/fb_reader内のセクションとして保持しています（各ファイルのセクションバナー参照）。
+2026-12-31に機能別モジュール分解を実施しました。純粋なデータパス（デモザイク、黒レベル/WB、ガンマ、CCM、彩度、RGB565化）とFPS OSDを切り出し（パイプライン段数・レイテンシ不変）、CSRは `rtl/control/` に集約しました（レジスタマップ不変、ソフトウェア変更なし）。状態を持つ管理レジスタ（書き込みシャドウ、IRQ、フレーム境界ラッチ等）はエンジン側に残し、CSRのデコード済み書き込みストローブで駆動します。DMA（非同期FIFO/Avalon-MMライタ/リーダ）はタイミング・CDCが絡むため未分離で、`rtl/memory/README.md` に方針を残しています。各段階で合成・実機確認（stageD good550/bad0、underflow定常増分0）を行いました。
 
 ## ビルド・実行
 
@@ -101,6 +107,7 @@ fb帯域147MB/s表示値を維持した。なお起動直後のunderflow累計
 - 480p60化（センサDVP相互作用でワード欠落、未解決）
 - ELF再ロード時のバッファ管理状態不整合（表示トラップとは別。
   通常運用はSOF+ELFのフル起動）
+- DMA（非同期FIFO/Avalon-MMライタ/リーダ）のモジュール分離
 
 ## ライセンス
 

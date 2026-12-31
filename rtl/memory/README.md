@@ -1,3 +1,5 @@
 # rtl/memory
 
-Avalon-MM burst writer/reader and FIFOs live inside `rtl/capture/cam_capture.sv` (async FIFO + ping-pong burst writer sections) and `rtl/display/fb_reader.sv` (FIFO RAM + fetch engine sections). They were not extracted into separate modules in the final-version refactor to avoid changing verified timing/CDC behavior; section banners in each file mark the boundaries.
+Avalon-MMバーストライタ/リーダとFIFOは、検証済みタイミング・CDC挙動を変えないため、まだ `rtl/capture/cam_capture.sv`（非同期FIFO＋ピンポンバーストライタ）と `rtl/display/fb_reader.sv`（FIFO RAM＋フェッチエンジン）内のセクションとして保持しています。各ファイルのセクションバナーが境界を示します。
+
+2026-12-31のモジュール分解では、純粋なデータパス（デモザイク/WB・ガンマ/CCM/彩度・RGB565化、FPS OSD）とCSRを先に切り出し、DMA分離は残課題としました。切り出す場合は、非同期FIFO（グレイコードポインタ、overflow会計）とフェッチエンジン（破棄ビート会計・cancel_pending・ウォッチドッグ）の境界をそのままモジュール境界にし、1フレーム分のシミュレーションと複数回起動の実機確認を挟んでください。
