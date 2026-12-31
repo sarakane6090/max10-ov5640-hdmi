@@ -11,7 +11,10 @@
  * [62,-9,-16;-16,31,15;-14,-31,79], saturation 144/128,
  * black 16, PL gamma on).  DVP pad drive 2x (0x302c=0x42) fixes
  * the boot-to-boot bad-frame rate.  Display HDMI 720p60 with
- * FPS OSD overlay (CAM/EFF).
+ * FPS OSD overlay (CAM/EFF).  Capture can switch to 720p30
+ * (42 MHz, HTS1892/VTS740) at build time (CAPTURE_FPS=30) or
+ * at runtime via JTAG UART keys '3'/'6'/'t'; display stays
+ * 720p60.  See README.
  *
  * Triple-buffer management (FREE -> WRITING -> READY ->
  * DISPLAYING) is interrupt-driven; see driver/buffer_manager.c.
@@ -21,6 +24,8 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <unistd.h>
+#include <fcntl.h>
 #include "io.h"
 #include "system.h"
 #include "altera_avalon_i2c.h"
@@ -33,6 +38,7 @@
 #include "utils/osd.h"
 
 static uint32_t last_under;
+static int capture_fps_mode = CAPTURE_FPS_DEFAULT;
 
 /* ---------------- Test pattern (fallback) ---------------- */
 static uint16_t rgb565(int r, int g, int b)
@@ -91,6 +97,8 @@ static void print_cam_stats(const char *tag)
 
 
 
+static void print_sensor_ae(void);
+static void print_fb_noise(void);
 static void print_stats(void)
 {
     uint32_t cam_frames = IORD_32DIRECT(CAM_CTRL_BASE, CAM_FRAME_CNT);
@@ -189,6 +197,88 @@ static void print_stats(void)
            (unsigned long)IORD_32DIRECT(CAM_CTRL_BASE, CAM_REUSE_FB),
            (unsigned long)IORD_32DIRECT(CAM_CTRL_BASE, CAM_IRQ_CNT),
            (unsigned long)IORD_32DIRECT(FB_CTRL_BASE, FB_VSYNC_IRQS));
+    delay_us(120000);
+    print_sensor_ae();
+    delay_us(120000);
+    print_fb_noise();
+}
+
+
+/* Sensor AEC state + framebuffer noise metrics, printed with the
+ * periodic stats so 30/60 fps can be compared under the same
+ * lighting.  Exposure raw is 0x3500..0x3502 (20 bit, lines<<4);
+ * gain is 0x350a/b in 1/16 steps.  Noise metrics use the green
+ * channel of the displayed buffer: mean level, mean horizontal
+ * neighbour difference (adjacent pixels), and mean absolute
+ * difference of a centre thumbnail between two consecutive
+ * displayed frames (temporal noise; assumes a static scene). */
+static void print_sensor_ae(void)
+{
+    uint8_t e0=0,e1=0,e2=0,g0=0,g1=0;
+    ov5640_read(0x3500,&e0); ov5640_read(0x3501,&e1);
+    ov5640_read(0x3502,&e2);
+    ov5640_read(0x350a,&g0); ov5640_read(0x350b,&g1);
+    uint32_t exp_raw = ((uint32_t)e0 << 12) | ((uint32_t)e1 << 4) |
+                       ((uint32_t)(e2 >> 4));
+    uint32_t gain_x100 = ((((uint32_t)(g0 & 3u) << 8) | g1) * 100u) / 16u;
+    log_printf("ae%d exp=0x%05lx gain=%lu.%02lux\n",
+           capture_fps_mode, (unsigned long)exp_raw,
+           (unsigned long)(gain_x100 / 100),
+           (unsigned long)(gain_x100 % 100));
+}
+
+#define NOISE_W 80
+#define NOISE_H 45
+static uint8_t noise_thumb[NOISE_W * NOISE_H];
+static void noise_snapshot(volatile uint16_t *fb)
+{
+    for (int j = 0; j < NOISE_H; j++)
+        for (int i = 0; i < NOISE_W; i++) {
+            uint16_t c = fb[(180 + j * 8) * H_ACTIVE + 320 + i * 8];
+            noise_thumb[j * NOISE_W + i] =
+                (uint8_t)(((c >> 5) & 0x3F) * 255 / 63);
+        }
+}
+static void print_fb_noise(void)
+{
+    uint32_t base = IORD_32DIRECT(FB_CTRL_BASE, FB_ACTIVE_BASE);
+    volatile uint16_t *fb = (volatile uint16_t *)base;
+    uint32_t sum = 0, hdiff = 0, n = 0;
+    for (int y = 180; y < 540; y += 4)
+        for (int x = 320; x < 960; x += 2) {
+            int g0 = ((fb[y * H_ACTIVE + x] >> 5) & 0x3F) * 255 / 63;
+            int g1 = ((fb[y * H_ACTIVE + x + 1] >> 5) & 0x3F) * 255 / 63;
+            sum += (uint32_t)g0;
+            hdiff += (uint32_t)(g0 > g1 ? g0 - g1 : g1 - g0);
+            n++;
+        }
+    noise_snapshot(fb);
+    /* Wait for a different buffer to become active (at 30 fps
+     * capture the display repeats frames, so a swap alone does
+     * not guarantee a new capture), then compare thumbnails. */
+    for (int i = 0; i < 500; i++) {
+        if (IORD_32DIRECT(FB_CTRL_BASE, FB_ACTIVE_BASE) != base) break;
+        delay_us(1000);
+    }
+    uint32_t base2 = IORD_32DIRECT(FB_CTRL_BASE, FB_ACTIVE_BASE);
+    volatile uint16_t *fb2 = (volatile uint16_t *)base2;
+    uint32_t tdiff = 0;
+    for (int j = 0; j < NOISE_H; j++)
+        for (int i = 0; i < NOISE_W; i++) {
+            uint16_t c = fb2[(180 + j * 8) * H_ACTIVE + 320 + i * 8];
+            int g = ((c >> 5) & 0x3F) * 255 / 63;
+            int d = g - noise_thumb[j * NOISE_W + i];
+            tdiff += (uint32_t)(d > 0 ? d : -d);
+        }
+    log_printf("noise%d mean=%lu.%02lu hdiff=%lu.%02lu tdiff=%lu.%02lu\n",
+           capture_fps_mode,
+           (unsigned long)(sum / n),
+           (unsigned long)((sum % n) * 100 / n),
+           (unsigned long)(hdiff / n),
+           (unsigned long)((hdiff % n) * 100 / n),
+           (unsigned long)(tdiff / (NOISE_W * NOISE_H)),
+           (unsigned long)((tdiff % (NOISE_W * NOISE_H)) * 100 /
+                           (NOISE_W * NOISE_H)));
 }
 
 /* 8 vertical patch averages of the displayed FB (RGB 0..255).
@@ -324,6 +414,102 @@ static void measure_stage(const char *tag, int secs,
 /* Switch sensor timing while capture is stopped, then re-enable.
  * tbl is applied in standby; stream is restarted afterwards. */
 
+
+/* Runtime capture fps switching (display stays 720p60).
+ * 30 fps: raw30 table (SCLK=PCLK 42 MHz, HTS1892/VTS740); the
+ * longer line time (45 us vs 22.6 us) lets AEC expose about
+ * twice as long, lowering gain and analog/row noise.
+ * 60 fps: raw60 table (67.2 MHz, HTS1520/VTS735).  A direct
+ * 30->60 jump is tried first; if the bad rate stays high, fall
+ * back to the proven staged path (67low -> 67mid -> 60) and
+ * finally to 30 fps.  Judged on steady-state increments. */
+static int stage_ok(const struct stage_result *r)
+{
+    return r->pix == 921600u && r->lines == 720u && r->good > 0 &&
+           r->bad_permille <= 20 && r->conflict_delta == 0 &&
+           r->underflow_delta == 0;
+}
+static int switch_capture_fps(int fps)
+{
+    if (fps == capture_fps_mode) {
+        log_printf("capture already %d fps\n", fps);
+        return 1;
+    }
+    struct stage_result r;
+    int ok = 0;
+    if (fps == 30) {
+        for (int attempt = 1; attempt <= 3 && !ok; attempt++) {
+            ov5640_set_timing_raw30("runtime raw8-30");
+            delay_us(1000000);
+            measure_stage("runtime30", 5, &r);
+            ok = stage_ok(&r);
+            log_printf("switch to 30fps attempt%d: %s bad=%lu.%lu%% uf+=%lu\n",
+                   attempt, ok ? "OK" : "retry",
+                   (unsigned long)(r.bad_permille / 10),
+                   (unsigned long)(r.bad_permille % 10),
+                   (unsigned long)r.underflow_delta);
+            delay_us(200000);
+        }
+        if (ok) capture_fps_mode = 30;
+    } else {
+        ov5640_set_timing_raw60("runtime raw60 direct");
+        delay_us(3000000);
+        measure_stage("runtime60 direct", 5, &r);
+        ok = stage_ok(&r);
+        log_printf("switch to 60fps direct: %s bad=%lu.%lu%% uf+=%lu\n",
+               ok ? "OK" : "staged fallback",
+               (unsigned long)(r.bad_permille / 10),
+               (unsigned long)(r.bad_permille % 10),
+               (unsigned long)r.underflow_delta);
+        delay_us(200000);
+        for (int attempt = 1; attempt <= 3 && !ok; attempt++) {
+            ov5640_set_timing_raw67low("runtime via raw67low");
+            ov5640_set_timing_raw67mid("runtime via raw67mid");
+            ov5640_set_timing_raw60("runtime raw60 staged");
+            delay_us(3000000);
+            measure_stage("runtime60 staged", 5, &r);
+            ok = stage_ok(&r);
+            log_printf("switch to 60fps staged attempt%d: %s bad=%lu.%lu%% uf+=%lu\n",
+                   attempt, ok ? "OK" : "retry",
+                   (unsigned long)(r.bad_permille / 10),
+                   (unsigned long)(r.bad_permille % 10),
+                   (unsigned long)r.underflow_delta);
+            delay_us(200000);
+        }
+        if (ok) {
+            capture_fps_mode = 60;
+        } else {
+            log_printf("60fps switch failed; restoring 30fps\n");
+            capture_fps_mode = 60; /* force the 30 path below */
+            return switch_capture_fps(30);
+        }
+    }
+    log_printf("capture mode now %d fps (display 720p60)\n",
+           capture_fps_mode);
+    return ok;
+}
+
+/* Poll JTAG UART RX: '3' = 30 fps, '6' = 60 fps, 't' = toggle.
+ * The HAL JTAG UART ISR already drains the RX FIFO into its
+ * buffer, so read stdin non-blocking instead of the data
+ * register directly (verified 2026-12-31: direct poll saw
+ * nothing). */
+static void poll_uart_switch(void)
+{
+    static int init;
+    if (!init) {
+        fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
+        init = 1;
+    }
+    char c;
+    while (read(STDIN_FILENO, &c, 1) == 1) {
+        if (c == '3') switch_capture_fps(30);
+        else if (c == '6') switch_capture_fps(60);
+        else if (c == 't')
+            switch_capture_fps(capture_fps_mode == 30 ? 60 : 30);
+    }
+}
+
 int main(void)
 {
     log_printf("\n=== OV5640 RAW8+demosaic -> LPDDR2 triple-buffer "
@@ -451,6 +637,26 @@ int main(void)
                    (unsigned long)(rb.bad_permille / 10),
                    (unsigned long)(rb.bad_permille % 10));
         delay_us(500000);
+        if (CAPTURE_FPS_DEFAULT == 30) {
+            /* Boot default 30 fps: stageB already applied raw30.
+             * Re-apply if the bad rate is high (bimodal redraw). */
+            capture_fps_mode = 30;
+            for (int attempt = 1; attempt <= 3 &&
+                 !(rb.pix == 921600u && rb.lines == 720u &&
+                   rb.bad_permille <= 20); attempt++) {
+                ov5640_set_timing_raw30("raw8-30 boot retry");
+                delay_us(1000000);
+                measure_stage("stageB2 raw8-30", 5, &rb);
+                log_printf("stageB2 attempt%d bad=%lu.%lu%% uf+=%lu\n",
+                       attempt,
+                       (unsigned long)(rb.bad_permille / 10),
+                       (unsigned long)(rb.bad_permille % 10),
+                       (unsigned long)rb.underflow_delta);
+                delay_us(200000);
+            }
+            log_printf("boot capture mode 30fps (UART '6' for 60fps)\n");
+        } else {
+        capture_fps_mode = 60;
         /* Stage C: PCLK 67.2 MHz, long blanking, ~15 fps. */
         ov5640_set_timing_raw67low("raw67low pclk67.2 HTS1892 VTS2368");
         measure_stage("stageC raw67low-15", 10, &rc);
@@ -567,11 +773,15 @@ int main(void)
             ov5640_set_timing_raw30("raw8-30 restore");
             struct stage_result re;
             measure_stage("stageE raw8-30 restored", 5, &re);
+            capture_fps_mode = 30;
             log_printf("fallback verdict: pix=%lu lines=%lu good=%lu bad=%lu\n",
                        (unsigned long)re.pix, (unsigned long)re.lines,
                        (unsigned long)re.good, (unsigned long)re.bad);
         }
-        log_printf("steady state RAW8 (60exp), stats every 5s\n");
+        } /* CAPTURE_FPS_DEFAULT == 60 staged bring-up */
+        log_printf("steady state RAW8 capture=%dfps display=720p60, "
+                   "stats every 5s, UART '3'/'6'/'t' switches fps\n",
+                   capture_fps_mode);
     }
 
     int tick = 0;
@@ -579,6 +789,7 @@ int main(void)
         IOWR_32DIRECT(LED_BASE, 0, (uint32_t)~(tick & 7) & 0x1Fu);
         delay_us(1000000);
         tick++;
+        poll_uart_switch();
         osd_update();
         if ((tick % 5) == 0)
             print_stats();

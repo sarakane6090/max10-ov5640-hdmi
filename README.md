@@ -9,7 +9,7 @@ OV5640カメラ（RAW8）→ MAX 10 FPGAでデモザイク・色処理 → LPDDR
 
 ## 最終版スペック
 
-- 入力: OV5640 DVP RAW8 1280×720@60（SCLK=PCLK 67.2MHz、HTS1520/VTS735、`0x3824=0x02`、DVP駆動2x `0x302c=0x42`）
+- 入力: OV5640 DVP RAW8 1280×720@60（SCLK=PCLK 67.2MHz、HTS1520/VTS735、`0x3824=0x02`、DVP駆動2x `0x302c=0x42`）。キャプチャ30fps（SCLK=PCLK 42MHz、HTS1892/VTS740）へ切替可能（表示は720p60のまま、下記）
 - 画像処理（PL）: 双線形デモザイク（Bayer phase1）、黒レベル16、WB 123/128/121（厚紙カラーバー校正済み）、ガンマ、CCM、彩度144/128。センサAWB OFF
 - フレームバッファ: LPDDR2 RGB565トリプルバッファ（2MiBストライド）、割り込み＋品質ゲート（画素数exact・overflow=0のみ表示）
 - 表示: HDMI 720p60（ADV7513）、FPS OSD（CAM/EFF、表示側重ね、FBは汚れない）
@@ -53,7 +53,9 @@ experiments/                これまでの実験プロジェクト一式
 ```sh
 ./build_hw.sh   # qsys生成 → Quartusコンパイル → max10_ov5640_hdmi.sof
 ./build_sw.sh   # Nios V BSP + アプリ → software/app/build/max10_ov5640_hdmi.elf
+                # CAPTURE_FPS=30 ./build_sw.sh で起動時30fps
 ./run.sh        # JTAG書き込み + ELFダウンロード（OpenOCD）+ UART取得
+                # 実行中にキー 3=30fps / 6=60fps / t=トグル
 ```
 
 環境: Quartus Prime Lite 25.1std、Nios Vライセンス、Ubuntu 22.04.5 LTS。
@@ -102,6 +104,47 @@ SOF再書込（リセット）でのみ復帰することも確認した。
 fb帯域147MB/s表示値を維持した。なお起動直後のunderflow累計
 （約1.6万〜75万）は `fb_reader` 有効化直後の部分フレーム分で、
 段階・定常の増分が0であることで判定する。
+
+## キャプチャ30/60fps切替（2026-12-31）
+
+HW構成は変えず、センサタイミングテーブル切替のみでキャプチャ
+720p30/60を切り替えられます。表示はどちらもHDMI 720p60で、
+FPS OSDのCAM/EFFも追随します（30fps時はCAM約30.0、EFF約30）。
+
+- 起動時選択: `CAPTURE_FPS=30 ./build_sw.sh`（既定60）。
+  30fps起動時は段階遷移の後半（67MHz系）を省略し、stageB
+  （raw30）で定常に入ります。
+- 実行時切替: `./run.sh` 実行中にキー `3`（30fps）/`6`
+  （60fps）/`t`（トグル）。切替時はキャプチャ停止→スタンバイ
+  でテーブル適用→再開し、5秒測定でbad率2%以下・underflow
+  増分0を判定します。30→60は直接遷移を試し、失敗時は実績
+  ある段階遷移（67low→67mid→60）、それでも駄目なら30fpsへ
+  戻します。`run.sh` はELFダウンロード中はjuart-terminalの
+  stdinを切り離し（tty stdinだとJTAGチェーンをロックして
+  OpenOCDが失敗するため）、バナー確認後にstdin付きで再起動
+  してキーを受け付けます。
+- 30fpsはSCLK=PCLK 42MHz・HTS1892/VTS740でライン時間45µs
+  （60fpsは67.2MHz・HTS1520/VTS735で22.6µs）。露光レジスタ
+  値が同じでも露光時間が約2倍になり、AECゲインが下がります。
+
+実機比較（2026-12-31、照明点灯・照度61〜64lx、同一被写体、
+定常統計ログの `ae`/`noise` 行。noiseは表示FB中央部の緑
+チャンネル平均・横隣接差・連続フレーム差）:
+
+| | 60fps | 30fps |
+|---|---|---|
+| 実測fps / PCLK | 60.15 / 67.199MHz | 29.99 / 42.000MHz |
+| 露光レジスタ 0x3500-02 | 0x001bc | 0x001bc（時間は約2倍） |
+| AECゲイン | 15.50x（上限） | 8.00x |
+| FB平均（緑） | 87.3 | 87.3 |
+| 横隣接差 hdiff | 10.53 | 9.77 |
+| フレーム間差 tdiff | 11.3 | 8.7 |
+| bad / underflow増分 | 0 / 0 | 0 / 0 |
+
+ゲインが上限15.5倍から8倍へ下がり、時間ノイズ指標tdiffが
+約23%改善しました。実ユースケースで60fpsが過剰なら30fpsを
+推奨します（リポジトリ既定は従来通り60fpsのままにしてあり、
+既定変更は未実施）。
 
 ## 残課題
 

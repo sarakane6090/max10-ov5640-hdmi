@@ -28,6 +28,13 @@ static inline int base_idx(uint32_t base)
     return (int)((base - LPDDR2_BASE) / SURF_STRIDE);
 }
 
+/* Capture frame rate selected at build time (30 or 60); runtime
+ * switching over JTAG UART ('3'/'6'/'t') overrides it.  Display
+ * stays HDMI 720p60 either way.  See README. */
+#ifndef CAPTURE_FPS_DEFAULT
+#define CAPTURE_FPS_DEFAULT 60
+#endif
+
 #define H_ACTIVE 1280
 #define V_ACTIVE 720
 #define STRIDE_PIX H_ACTIVE
