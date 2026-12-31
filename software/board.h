@@ -32,7 +32,7 @@ static inline int base_idx(uint32_t base)
  * switching over JTAG UART ('3'/'6'/'t') overrides it.  Display
  * stays HDMI 720p60 either way.  See README. */
 #ifndef CAPTURE_FPS_DEFAULT
-#define CAPTURE_FPS_DEFAULT 60
+#define CAPTURE_FPS_DEFAULT 30
 #endif
 
 #define H_ACTIVE 1280

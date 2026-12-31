@@ -3,9 +3,9 @@
 set -e
 cd "$(dirname "$0")"
 source ~/fpga/env.sh
-# Capture fps at boot: CAPTURE_FPS=30 ./build_sw.sh (default 60).
+# Capture fps at boot: CAPTURE_FPS=60 ./build_sw.sh (default 30).
 # Runtime switching via JTAG UART keys 3/6/t works either way.
-CAPTURE_FPS=${CAPTURE_FPS:-60}
+CAPTURE_FPS=${CAPTURE_FPS:-30}
 case "$CAPTURE_FPS" in 30|60) ;; *) echo "CAPTURE_FPS must be 30 or 60" >&2; exit 1;; esac
 export CAPTURE_FPS
 echo "build_sw: CAPTURE_FPS_DEFAULT=$CAPTURE_FPS"

@@ -11,9 +11,10 @@
  * [62,-9,-16;-16,31,15;-14,-31,79], saturation 144/128,
  * black 16, PL gamma on).  DVP pad drive 2x (0x302c=0x42) fixes
  * the boot-to-boot bad-frame rate.  Display HDMI 720p60 with
- * FPS OSD overlay (CAM/EFF).  Capture can switch to 720p30
- * (42 MHz, HTS1892/VTS740) at build time (CAPTURE_FPS=30) or
- * at runtime via JTAG UART keys '3'/'6'/'t'; display stays
+ * FPS OSD overlay (CAM/EFF).  Capture defaults to 720p30
+ * (42 MHz, HTS1892/VTS740) and can switch to 720p60 at build
+ * time (CAPTURE_FPS=60) or at runtime via JTAG UART keys
+ * '3'/'6'/'t'; display stays
  * 720p60.  See README.
  *
  * Triple-buffer management (FREE -> WRITING -> READY ->

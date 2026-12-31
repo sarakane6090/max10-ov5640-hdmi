@@ -9,7 +9,7 @@ OV5640カメラ（RAW8）→ MAX 10 FPGAでデモザイク・色処理 → LPDDR
 
 ## 最終版スペック
 
-- 入力: OV5640 DVP RAW8 1280×720@60（SCLK=PCLK 67.2MHz、HTS1520/VTS735、`0x3824=0x02`、DVP駆動2x `0x302c=0x42`）。キャプチャ30fps（SCLK=PCLK 42MHz、HTS1892/VTS740）へ切替可能（表示は720p60のまま、下記）
+- 入力: OV5640 DVP RAW8 1280×720@30（既定。SCLK=PCLK 42MHz、HTS1892/VTS740、`0x3824=0x02`、DVP駆動2x `0x302c=0x42`）。キャプチャ60fps（SCLK=PCLK 67.2MHz、HTS1520/VTS735）へ切替可能（表示は720p60のまま、下記）
 - 画像処理（PL）: 双線形デモザイク（Bayer phase1）、黒レベル16、WB 123/128/121（厚紙カラーバー校正済み）、ガンマ、CCM、彩度144/128。センサAWB OFF
 - フレームバッファ: LPDDR2 RGB565トリプルバッファ（2MiBストライド）、割り込み＋品質ゲート（画素数exact・overflow=0のみ表示）
 - 表示: HDMI 720p60（ADV7513）、FPS OSD（CAM/EFF、表示側重ね、FBは汚れない）
@@ -53,7 +53,7 @@ experiments/                これまでの実験プロジェクト一式
 ```sh
 ./build_hw.sh   # qsys生成 → Quartusコンパイル → max10_ov5640_hdmi.sof
 ./build_sw.sh   # Nios V BSP + アプリ → software/app/build/max10_ov5640_hdmi.elf
-                # CAPTURE_FPS=30 ./build_sw.sh で起動時30fps
+                # 既定は起動時30fps。CAPTURE_FPS=60 ./build_sw.sh で60fps
 ./run.sh        # JTAG書き込み + ELFダウンロード（OpenOCD）+ UART取得
                 # 実行中にキー 3=30fps / 6=60fps / t=トグル
 ```
@@ -111,7 +111,7 @@ HW構成は変えず、センサタイミングテーブル切替のみでキャ
 720p30/60を切り替えられます。表示はどちらもHDMI 720p60で、
 FPS OSDのCAM/EFFも追随します（30fps時はCAM約30.0、EFF約30）。
 
-- 起動時選択: `CAPTURE_FPS=30 ./build_sw.sh`（既定60）。
+- 起動時選択: 既定30fps。`CAPTURE_FPS=60 ./build_sw.sh` で60fps起動。
   30fps起動時は段階遷移の後半（67MHz系）を省略し、stageB
   （raw30）で定常に入ります。
 - 実行時切替: `./run.sh` 実行中にキー `3`（30fps）/`6`
@@ -143,8 +143,8 @@ FPS OSDのCAM/EFFも追随します（30fps時はCAM約30.0、EFF約30）。
 
 ゲインが上限15.5倍から8倍へ下がり、時間ノイズ指標tdiffが
 約23%改善しました。実ユースケースで60fpsが過剰なら30fpsを
-推奨します（リポジトリ既定は従来通り60fpsのままにしてあり、
-既定変更は未実施）。
+推奨します。2026-12-31にリポジトリ既定を30fpsへ変更しました
+（60fpsは起動時選択・実行時キーで切替可能）。
 
 ## 残課題
 
